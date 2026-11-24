@@ -1,3 +1,4 @@
+from django.http import JsonResponse
 from datetime import datetime
 from io import BytesIO
 import secrets
@@ -219,7 +220,10 @@ def payment_process(request, code):
             Booking.PAYMENT_METHOD_TEST_GATEWAY,
         )
         if payment_method not in (
-            Booking.PAYMENT_METHOD_CARD,
+            Booking.PAYMENT_METHOD_CLICK,
+        Booking.PAYMENT_METHOD_PAYME,
+        Booking.PAYMENT_METHOD_UZUM,
+        Booking.PAYMENT_METHOD_CARD,
             Booking.PAYMENT_METHOD_APPLE_PAY,
             Booking.PAYMENT_METHOD_TEST_GATEWAY,
         ):
@@ -233,7 +237,10 @@ def payment_process(request, code):
         booking.payment_amount = booking.total_price
         if action in ('success', 'fail'):
             method_code = {
-                Booking.PAYMENT_METHOD_CARD: 'CARD',
+                Booking.PAYMENT_METHOD_CLICK: 'CLICK',
+            Booking.PAYMENT_METHOD_PAYME: 'PAYME',
+            Booking.PAYMENT_METHOD_UZUM: 'UZUM',
+            Booking.PAYMENT_METHOD_CARD: 'CARD',
                 Booking.PAYMENT_METHOD_APPLE_PAY: 'APPLE',
                 Booking.PAYMENT_METHOD_TEST_GATEWAY: 'GATEWAY',
             }[payment_method]
@@ -387,3 +394,14 @@ def availability_api(request):
         else "На эти даты номер уже забронирован — выберите другой период."
     )
     return JsonResponse(payload)
+
+
+def booking_payment_status(request, code):
+    booking = _get_booking_or_none(request, code)
+    if booking is None:
+        return JsonResponse({'is_paid': False, 'status': 'not_found'}, status=404)
+    return JsonResponse({
+        'is_paid': bool(booking.is_paid),
+        'payment_status': booking.payment_status,
+        'status': booking.status,
+    })

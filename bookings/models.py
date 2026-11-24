@@ -37,6 +37,9 @@ class Booking(models.Model):
     PAYMENT_FAILED = 'failed'
     PAYMENT_CANCELLED = 'cancelled'
     PAYMENT_REFUNDED = 'refunded'
+    PAYMENT_METHOD_CLICK = 'click'
+    PAYMENT_METHOD_PAYME = 'payme'
+    PAYMENT_METHOD_UZUM = 'uzum'
     PAYMENT_METHOD_CARD = 'card'
     PAYMENT_METHOD_APPLE_PAY = 'apple_pay'
     PAYMENT_METHOD_TEST_GATEWAY = 'test_gateway'
@@ -51,6 +54,9 @@ class Booking(models.Model):
     ]
 
     PAYMENT_METHOD_CHOICES = [
+        (PAYMENT_METHOD_CLICK, 'Click'),
+        (PAYMENT_METHOD_PAYME, 'Payme'),
+        (PAYMENT_METHOD_UZUM, 'Uzum Bank'),
         (PAYMENT_METHOD_CARD, 'Банковская карта'),
         (PAYMENT_METHOD_APPLE_PAY, 'Apple Pay'),
         (PAYMENT_METHOD_TEST_GATEWAY, 'Тестовый шлюз'),

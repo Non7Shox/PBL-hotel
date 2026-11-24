@@ -28,52 +28,92 @@
             {% csrf_token %}
             <section class="desktop-qr-panel" aria-labelledby="desktop-qr-title">
               <h3 id="desktop-qr-title" class="h5">Продолжите оплату на телефоне</h3>
-              <p>Откройте камеру iPhone и наведите её на QR код. На телефоне откроется экран sandbox оплаты брони.</p>
+              <p>Откройте камеру iPhone и наведите её на QR код. На телефоне откроется выбор способа оплаты (Click, Payme, Uzum, карта).</p>
               <img src="{{ payment_qr_url }}" alt="QR код для открытия учебной оплаты брони на телефоне" width="220" height="220">
               <p class="small text-muted">QR код действует ограниченное время. Оплата доступна после его открытия на телефоне.</p>
             </section>
+
             <fieldset class="payment-methods mb-4">
-              <legend class="h5">Способ оплаты</legend>
-              <div class="form-check">
+              <legend class="h5 mb-3">Выберите способ оплаты</legend>
+
+              <label class="pay-option" for="payment-click">
+                <input class="form-check-input" type="radio" name="payment_method" id="payment-click"
+                       value="click" {% if selected_payment_method == 'click' or selected_payment_method == 'card' or selected_payment_method == 'test_gateway' %}checked{% endif %}>
+                <span class="pay-option__badge pay-option__badge--click">CLICK</span>
+                <span class="pay-option__info">
+                  <strong>Click</strong>
+                  <small>Uzcard / Humo через Click Evolution</small>
+                </span>
+              </label>
+
+              <label class="pay-option" for="payment-payme">
+                <input class="form-check-input" type="radio" name="payment_method" id="payment-payme"
+                       value="payme" {% if selected_payment_method == 'payme' %}checked{% endif %}>
+                <span class="pay-option__badge pay-option__badge--payme">payme</span>
+                <span class="pay-option__info">
+                  <strong>Payme</strong>
+                  <small>Мгновенная оплата через Payme</small>
+                </span>
+              </label>
+
+              <label class="pay-option" for="payment-uzum">
+                <input class="form-check-input" type="radio" name="payment_method" id="payment-uzum"
+                       value="uzum" {% if selected_payment_method == 'uzum' %}checked{% endif %}>
+                <span class="pay-option__badge pay-option__badge--uzum">Uzum</span>
+                <span class="pay-option__info">
+                  <strong>Uzum Bank</strong>
+                  <small>Оплата картой или через приложение Uzum</small>
+                </span>
+              </label>
+
+              <label class="pay-option" for="payment-card">
                 <input class="form-check-input" type="radio" name="payment_method" id="payment-card"
-                       value="card" {% if selected_payment_method == 'card' or selected_payment_method == 'test_gateway' %}checked{% endif %}>
-                <label class="form-check-label" for="payment-card">Банковская карта (тест)</label>
-              </div>
-              <div class="form-check">
+                       value="card">
+                <span class="pay-option__badge pay-option__badge--card">CARD</span>
+                <span class="pay-option__info">
+                  <strong>Банковская карта</strong>
+                  <small>Visa / Mastercard / Uzcard / Humo</small>
+                </span>
+              </label>
+
+              <label class="pay-option" for="payment-apple-pay">
                 <input class="form-check-input" type="radio" name="payment_method" id="payment-apple-pay"
                        value="apple_pay" {% if selected_payment_method == 'apple_pay' %}checked{% endif %}>
-                <label class="form-check-label" for="payment-apple-pay">Apple Pay (sandbox)</label>
-              </div>
+                <span class="pay-option__badge pay-option__badge--apple">Pay</span>
+                <span class="pay-option__info">
+                  <strong>Apple Pay</strong>
+                  <small>Быстрая оплата на iPhone (sandbox)</small>
+                </span>
+              </label>
             </fieldset>
 
-            <section id="card-sandbox-panel" aria-labelledby="card-sandbox-title">
-              <h3 id="card-sandbox-title" class="h5">Тестовая карта</h3>
-              <p class="small text-muted">Выберите результат имитации. Данные карты не запрашиваются и не обрабатываются.</p>
+            <section id="gateway-sandbox-panel" class="gateway-box" aria-labelledby="gateway-sandbox-title">
+              <div class="d-flex align-items-center justify-content-between mb-2">
+                <h3 id="gateway-sandbox-title" class="h5 mb-0">Оплата через Click</h3>
+                <span class="badge bg-light text-dark border" id="gateway-sandbox-tag">CLICK SANDBOX</span>
+              </div>
+              <p class="small text-muted mb-3" id="gateway-sandbox-desc">
+                Тестовый шлюз Click. Выберите результат транзакции для проверки статуса бронирования.
+              </p>
               <div class="d-flex flex-column gap-2">
-                <button type="submit" name="action" value="success" class="btn btn-copper">Успешная тестовая оплата</button>
-                <button type="submit" name="action" value="fail" class="btn btn-outline-copper">Смоделировать ошибку</button>
+                <button type="submit" name="action" value="success" class="btn btn-copper" id="gateway-submit-btn">
+                  Оплатить {{ currency }}{{ booking.total_price }} через Click
+                </button>
+                <button type="submit" name="action" value="fail" class="btn btn-outline-copper">Смоделировать ошибку оплаты</button>
                 <button type="submit" name="action" value="cancel" class="btn btn-outline-secondary">Отменить оплату</button>
               </div>
             </section>
 
             <section id="apple-pay-sandbox-panel" class="d-none mt-4" aria-labelledby="apple-pay-sandbox-title">
               <h3 id="apple-pay-sandbox-title" class="h5">Apple Pay sandbox</h3>
-              <p class="small text-muted">Интерактивная демонстрация оплаты для телефона и компьютера. Платёж не выполняется.</p>
-              <button type="button" class="btn btn-dark" id="open-iphone-sandbox">Открыть демо Apple Pay</button>
+              <p class="small text-muted">Интерактивная демонстрация оплаты для iPhone. Платёж не выполняется.</p>
+              <button type="button" class="btn btn-dark w-100" id="open-iphone-sandbox">Открыть Apple Pay</button>
             </section>
 
             <section class="iphone-sandbox" id="iphone-sandbox" role="dialog" aria-modal="true"
                      aria-labelledby="iphone-sandbox-title" aria-hidden="true">
               <div class="iphone-sandbox__backdrop"></div>
               <div class="iphone-sandbox__sheet">
-                <div class="iphone-sandbox__desktop-art" aria-hidden="true">
-                  <div class="iphone-sandbox__rings">
-                    <span></span><span></span><span></span><span></span>
-                    <b>Pay</b>
-                  </div>
-                  <span class="iphone-sandbox__desktop-label">SANDBOX</span>
-                </div>
-
                 <div class="iphone-sandbox__content">
                   <div class="iphone-sandbox__handle" aria-hidden="true"></div>
                   <header class="iphone-sandbox__header">
@@ -103,28 +143,16 @@
                     <button type="button" class="iphone-sandbox__card iphone-sandbox__card--second" data-card-name="Demo Card" data-card-digits="2184" aria-pressed="false">
                       <span>DEMO</span><strong>•••• 2184</strong><small>TEST CARD</small>
                     </button>
-                    <button type="button" class="iphone-sandbox__card iphone-sandbox__card--third" data-card-name="Demo Card" data-card-digits="9306" aria-pressed="false">
-                      <span>DEMO</span><strong>•••• 9306</strong><small>TEST CARD</small>
-                    </button>
                   </div>
-                  <p class="iphone-sandbox__card-hint">Нажмите на карту, чтобы выбрать тестовый вариант</p>
-
-                  <label class="iphone-sandbox__method-label" for="iphone-payment-method">Способ оплаты</label>
-                  <select class="iphone-sandbox__method" id="iphone-payment-method">
-                    <option value="apple_pay">Apple Pay sandbox</option>
-                    <option value="card">Банковская карта (тест)</option>
-                  </select>
 
                   <div class="iphone-sandbox__booking">
                     <span>Бронь {{ booking.code }}</span>
                     <span>{{ booking.check_in|date:"d.m.Y" }} — {{ booking.check_out|date:"d.m.Y" }}</span>
                   </div>
 
-                  <p class="iphone-sandbox__notice">Демонстрация интерфейса. Реальные средства не списываются, подключение к Apple Merchant отсутствует.</p>
-
                   <div class="iphone-sandbox__step" id="iphone-review-step">
                     <button type="button" class="iphone-sandbox__primary" id="iphone-continue">
-                      <span id="iphone-pay-label">Заплатить {{ currency }}{{ booking.total_price }}</span>
+                      <span>Заплатить {{ currency }}{{ booking.total_price }}</span>
                       <span aria-hidden="true">›</span>
                     </button>
                   </div>
@@ -144,11 +172,6 @@
                       <button type="submit" name="action" value="cancel" class="iphone-sandbox__secondary">Отменить</button>
                     </div>
                   </div>
-
-                  <dl class="iphone-sandbox__summary">
-                    <div><dt>Итого</dt><dd>{{ currency }}{{ booking.total_price }}</dd></div>
-                    <div><dt>Магазин</dt><dd>Aurelio Hotel</dd></div>
-                  </dl>
                 </div>
               </div>
             </section>
@@ -165,8 +188,29 @@
 {% endblock %}
 
 {% block extra_style %}
-  .iphone-sandbox{ display:none; }
   .desktop-qr-panel{ display:none; }
+  .pay-option{
+    display:flex; align-items:center; gap:12px; padding:12px 14px; margin-bottom:10px;
+    border:1.5px solid #e2e0da; border-radius:14px; background:#fff; cursor:pointer;
+    transition:border-color .2s, background-color .2s;
+  }
+  .pay-option:has(input:checked){ border-color:#1f3a2e; background:#f6f8f6; }
+  .pay-option__badge{
+    display:inline-flex; align-items:center; justify-content:center;
+    min-width:64px; height:36px; padding:0 10px; border-radius:10px;
+    font-weight:700; font-size:.82rem; letter-spacing:.03em; color:#fff;
+  }
+  .pay-option__badge--click{ background:#0073ff; }
+  .pay-option__badge--payme{ background:#14e5c0; color:#0b2a26; text-transform:lowercase; font-size:.95rem; }
+  .pay-option__badge--uzum{ background:#7000ff; }
+  .pay-option__badge--card{ background:#2c3531; }
+  .pay-option__badge--apple{ background:#111; }
+  .pay-option__info{ display:flex; flex-direction:column; line-height:1.25; }
+  .pay-option__info small{ color:#6c757d; font-size:.78rem; }
+  .gateway-box{
+    padding:18px; border-radius:16px; background:#f8f8f6; border:1px solid #e6e4de;
+  }
+  .iphone-sandbox{ display:none; }
   .iphone-sandbox.is-open{
     position:fixed; inset:0; z-index:2000; display:flex; align-items:flex-end;
     justify-content:center; padding-top:24px;
@@ -177,13 +221,12 @@
     overflow-y:auto; color:#fff; background:#181818; border-radius:24px 24px 0 0;
     box-shadow:0 12px 48px rgba(0,0,0,.3);
   }
-  .iphone-sandbox__desktop-art{ display:none; }
   .iphone-sandbox__content{ padding:8px 24px calc(24px + env(safe-area-inset-bottom)); }
   .iphone-sandbox__handle{ width:40px; height:4px; margin:0 auto 16px; border-radius:999px; background:#6b6b6b; }
   .iphone-sandbox__header{ display:flex; justify-content:space-between; align-items:center; gap:16px; }
   .iphone-sandbox__brand{ display:flex; align-items:center; gap:12px; }
-  .iphone-sandbox__pay-mark{ font-size:1.25rem; font-weight:600; letter-spacing:-.06em; }
-  .iphone-sandbox__eyebrow{ margin:0 0 4px; color:#a5a5a5; font-size:.75rem; letter-spacing:.04em; }
+  .iphone-sandbox__pay-mark{ font-size:1.25rem; font-weight:600; }
+  .iphone-sandbox__eyebrow{ margin:0 0 4px; color:#a5a5a5; font-size:.75rem; }
   .iphone-sandbox__header h2{ margin:0; font-size:1.25rem; font-weight:600; }
   .iphone-sandbox__header h2 span{ color:#a5a5a5; font-size:.875rem; font-weight:400; }
   .iphone-sandbox__close{
@@ -191,65 +234,32 @@
     background:#313131; font-size:1.5rem; line-height:1;
   }
   .iphone-sandbox__merchant{ display:flex; flex-direction:column; gap:4px; margin-top:24px; color:#a5a5a5; text-align:center; font-size:.875rem; }
-  .iphone-sandbox__merchant strong{ color:#fff; font-size:1rem; font-weight:500; }
+  .iphone-sandbox__merchant strong{ color:#fff; font-size:1rem; }
   .iphone-sandbox__total{ display:flex; justify-content:center; align-items:baseline; gap:8px; margin:8px 0 16px; }
   .iphone-sandbox__total span{ color:#a5a5a5; font-size:.875rem; }
-  .iphone-sandbox__total strong{ font-size:2rem; font-weight:600; letter-spacing:-.03em; }
-  .iphone-sandbox__cards{
-    display:flex; gap:8px; overflow-x:auto; padding:4px 2px 8px;
-    scroll-snap-type:x mandatory; scrollbar-width:thin;
-  }
+  .iphone-sandbox__total strong{ font-size:2rem; font-weight:600; }
+  .iphone-sandbox__cards{ display:flex; gap:8px; overflow-x:auto; padding:4px 2px 8px; }
   .iphone-sandbox__card{
     display:flex; flex:0 0 138px; min-height:88px; flex-direction:column;
     justify-content:space-between; padding:8px 10px; color:#fff; text-align:left;
     border:2px solid transparent; border-radius:12px; background:#313131;
-    scroll-snap-align:center; transition:transform 500ms cubic-bezier(.22,1,.36,1), border-color 300ms;
   }
-  .iphone-sandbox__card:nth-child(2){ background:#272727; }
-  .iphone-sandbox__card:nth-child(3){ background:#1f1f1f; }
-  .iphone-sandbox__card.is-selected{ border-color:#fff; transform:translateY(-2px); }
-  .iphone-sandbox__card span{ color:#d5d5d5; font-size:.75rem; letter-spacing:.08em; }
-  .iphone-sandbox__card strong{ font-size:.875rem; font-weight:600; }
-  .iphone-sandbox__card small{ color:#a5a5a5; font-size:.625rem; letter-spacing:.08em; }
-  .iphone-sandbox__card-hint{ margin:4px 0 0; color:#a5a5a5; text-align:center; font-size:.75rem; }
-  .iphone-sandbox__method-label{ display:block; margin:16px 0 8px; color:#a5a5a5; font-size:.875rem; }
-  .iphone-sandbox__method{
-    width:100%; min-height:48px; padding:8px 12px; color:#fff;
-    border:1px solid #4a4a4a; border-radius:8px; background:#272727; font:inherit;
-  }
-  .iphone-sandbox__method:focus-visible,.iphone-sandbox__card:focus-visible{
-    outline:3px solid #fff; outline-offset:3px;
-  }
-  .iphone-sandbox__booking{
-    display:flex; justify-content:space-between; gap:12px; margin-top:16px;
-    color:#a5a5a5; font-size:.75rem;
-  }
-  .iphone-sandbox__notice{ margin:16px 0 8px; color:#a5a5a5; font-size:.75rem; text-wrap:pretty; }
+  .iphone-sandbox__card.is-selected{ border-color:#fff; }
+  .iphone-sandbox__booking{ display:flex; justify-content:space-between; gap:12px; margin-top:16px; color:#a5a5a5; font-size:.75rem; }
   .iphone-sandbox__primary,.iphone-sandbox__secondary{
     display:flex; width:100%; min-height:48px; align-items:center; justify-content:center;
     gap:8px; margin-top:8px; padding:8px 12px; border:0; border-radius:12px;
     font-size:1rem; font-weight:600;
-    transition:transform 500ms cubic-bezier(.22,1,.36,1), background-color 300ms;
   }
   .iphone-sandbox__primary{ color:#111; background:#fff; }
-  .iphone-sandbox__primary:hover{ background:#e8e8e8; }
   .iphone-sandbox__secondary{ color:#fff; background:#313131; }
-  .iphone-sandbox__secondary:hover{ background:#3f3f3f; }
-  .iphone-sandbox__primary:hover,.iphone-sandbox__secondary:hover{ transform:translateY(-1px); }
-  .iphone-sandbox__primary:active,.iphone-sandbox__secondary:active{ transform:scale(.98); }
-  .iphone-sandbox__primary:focus-visible,.iphone-sandbox__secondary:focus-visible,.iphone-sandbox__close:focus-visible{
-    outline:3px solid #a5a5a5; outline-offset:3px;
-  }
   .iphone-sandbox__processing{ display:flex; justify-content:center; margin:12px auto; }
   .iphone-sandbox__processing span{
     width:24px; height:24px; border:3px solid #4a4a4a; border-top-color:#fff;
-    border-radius:50%; animation:iphone-sandbox-spin 900ms cubic-bezier(.22,1,.36,1) infinite;
+    border-radius:50%; animation:iphone-sandbox-spin 900ms linear infinite;
   }
   .iphone-sandbox__confirm-copy{ color:#d5d5d5; text-align:center; font-weight:500; }
   .iphone-sandbox__outcomes{ margin-top:16px; }
-  .iphone-sandbox__summary{ margin:20px 0 0; padding-top:12px; border-top:1px solid #313131; }
-  .iphone-sandbox__summary div{ display:flex; justify-content:space-between; gap:12px; padding:4px 0; }
-  .iphone-sandbox__summary dt,.iphone-sandbox__summary dd{ margin:0; color:#a5a5a5; font-size:.75rem; }
   body.iphone-sandbox-open{ overflow:hidden; }
   @keyframes iphone-sandbox-spin{ to{ transform:rotate(360deg); } }
   @media (min-width:768px){
@@ -257,40 +267,9 @@
       display:flex; flex-direction:column; align-items:center; gap:12px;
       padding:24px; text-align:center; border-radius:16px; background:#f6f6f4;
     }
-    .desktop-qr-panel h3,.desktop-qr-panel p{ max-width:480px; text-wrap:balance; }
+    .desktop-qr-panel h3,.desktop-qr-panel p{ max-width:480px; }
     .desktop-qr-panel img{ display:block; padding:12px; border-radius:12px; background:#fff; }
-    .payment-methods,#card-sandbox-panel,#apple-pay-sandbox-panel{ display:none !important; }
-    .iphone-sandbox.is-open{ align-items:center; padding:24px; }
-    .iphone-sandbox__sheet{
-      display:grid; grid-template-columns:minmax(240px, .9fr) minmax(380px, 1.1fr);
-      width:min(100%, 900px); max-height:calc(100dvh - 48px); border-radius:24px;
-    }
-    .iphone-sandbox__desktop-art{
-      display:flex; min-height:620px; flex-direction:column; align-items:center;
-      justify-content:center; gap:24px; padding:32px; border-radius:24px 0 0 24px;
-      background:#222;
-    }
-    .iphone-sandbox__rings{ position:relative; display:grid; width:240px; height:240px; place-items:center; }
-    .iphone-sandbox__rings span{
-      position:absolute; inset:calc(var(--ring) * 22px); border:8px dashed #dedede;
-      border-radius:50%; animation:iphone-sandbox-spin calc(10s + var(--ring) * 3s) cubic-bezier(.22,1,.36,1) infinite;
-    }
-    .iphone-sandbox__rings span:nth-child(1){ --ring:0; border-color:#8b8b8b; }
-    .iphone-sandbox__rings span:nth-child(2){ --ring:1; border-color:#e4e4e4; animation-direction:reverse; }
-    .iphone-sandbox__rings span:nth-child(3){ --ring:2; border-color:#a5a5a5; }
-    .iphone-sandbox__rings span:nth-child(4){ --ring:3; border-color:#fff; animation-direction:reverse; }
-    .iphone-sandbox__rings b{
-      display:grid; width:72px; height:72px; place-items:center; color:#111;
-      border-radius:50%; background:#fff; font-size:1.125rem; font-weight:600;
-    }
-    .iphone-sandbox__desktop-label{ color:#a5a5a5; font-size:.75rem; letter-spacing:.16em; }
-    .iphone-sandbox__content{ overflow-y:auto; padding:24px; }
-  }
-  @media (prefers-reduced-motion:reduce){
-    .iphone-sandbox__rings span,.iphone-sandbox__processing span{ animation:none; }
-    .iphone-sandbox__primary,.iphone-sandbox__secondary,.iphone-sandbox__card{ transition:opacity 300ms; }
-    .iphone-sandbox__primary:hover,.iphone-sandbox__secondary:hover,.iphone-sandbox__primary:active,
-    .iphone-sandbox__secondary:active,.iphone-sandbox__card.is-selected{ transform:none; }
+    .payment-methods,#gateway-sandbox-panel,#apple-pay-sandbox-panel{ display:none !important; }
   }
 {% endblock %}
 
@@ -298,13 +277,54 @@
 <script>
   (function () {
     var methodInputs = document.querySelectorAll('input[name="payment_method"]');
-    var cardPanel = document.getElementById('card-sandbox-panel');
+    var gatewayPanel = document.getElementById('gateway-sandbox-panel');
     var applePayPanel = document.getElementById('apple-pay-sandbox-panel');
+    var titleEl = document.getElementById('gateway-sandbox-title');
+    var tagEl = document.getElementById('gateway-sandbox-tag');
+    var descEl = document.getElementById('gateway-sandbox-desc');
+    var submitBtn = document.getElementById('gateway-submit-btn');
+    var totalStr = '{{ currency }}{{ booking.total_price }}';
+
+    var gatewayMeta = {
+      click: {
+        title: 'Оплата через Click',
+        tag: 'CLICK SANDBOX',
+        desc: 'Тестовый шлюз Click (Uzcard / Humo). Подтвердите оплату или смоделируйте отказ.',
+        btn: 'Оплатить ' + totalStr + ' через Click'
+      },
+      payme: {
+        title: 'Оплата через Payme',
+        tag: 'PAYME SANDBOX',
+        desc: 'Тестовый шлюз Payme Merchant. Подтвердите транзакцию для завершения брони.',
+        btn: 'Оплатить ' + totalStr + ' через Payme'
+      },
+      uzum: {
+        title: 'Оплата через Uzum Bank',
+        tag: 'UZUM SANDBOX',
+        desc: 'Тестовый шлюз Uzum Bank. Подтвердите платёж для активации бронирования.',
+        btn: 'Оплатить ' + totalStr + ' через Uzum'
+      },
+      card: {
+        title: 'Оплата банковской картой',
+        tag: 'CARD SANDBOX',
+        desc: 'Тестовый процессинг карты. Данные карты не запрашиваются.',
+        btn: 'Оплатить ' + totalStr + ' картой'
+      }
+    };
 
     function updatePaymentPanels() {
-      var applePaySelected = document.getElementById('payment-apple-pay').checked;
-      applePayPanel.classList.toggle('d-none', !applePaySelected);
-      cardPanel.classList.toggle('d-none', applePaySelected);
+      var checked = document.querySelector('input[name="payment_method"]:checked');
+      var val = checked ? checked.value : 'click';
+      var isApple = val === 'apple_pay';
+      applePayPanel.classList.toggle('d-none', !isApple);
+      gatewayPanel.classList.toggle('d-none', isApple);
+
+      if (!isApple && gatewayMeta[val]) {
+        titleEl.textContent = gatewayMeta[val].title;
+        tagEl.textContent = gatewayMeta[val].tag;
+        descEl.textContent = gatewayMeta[val].desc;
+        submitBtn.textContent = gatewayMeta[val].btn;
+      }
     }
 
     methodInputs.forEach(function (input) {
@@ -312,7 +332,6 @@
     });
     updatePaymentPanels();
 
-    var applePayChoice = document.getElementById('payment-apple-pay');
     var sandbox = document.getElementById('iphone-sandbox');
     var openButton = document.getElementById('open-iphone-sandbox');
     var closeButton = document.getElementById('close-iphone-sandbox');
@@ -321,116 +340,71 @@
     var reviewStep = document.getElementById('iphone-review-step');
     var confirmStep = document.getElementById('iphone-confirm-step');
     var outcomes = document.getElementById('iphone-outcomes');
-    var faceId = document.getElementById('iphone-faceid');
     var confirmCopy = document.getElementById('iphone-confirm-copy');
-    var methodSelector = document.getElementById('iphone-payment-method');
-    var demoCards = sandbox.querySelectorAll('.iphone-sandbox__card');
-    var mobileDevice = window.matchMedia('(max-width: 767px)').matches ||
-      /iPhone|iPod|Android.*Mobile/i.test(navigator.userAgent);
-
-    function syncMethodFromPage() {
-      methodSelector.value = applePayChoice.checked ? 'apple_pay' : 'card';
-    }
-
-    function syncMethodToPage() {
-      var selectedInput = document.getElementById(
-        methodSelector.value === 'apple_pay' ? 'payment-apple-pay' : 'payment-card'
-      );
-      selectedInput.checked = true;
-      updatePaymentPanels();
-    }
 
     function openSandbox() {
-      applePayChoice.checked = true;
-      updatePaymentPanels();
-      syncMethodFromPage();
       reviewStep.classList.remove('d-none');
       confirmStep.classList.add('d-none');
       confirmButton.disabled = false;
       confirmButton.classList.remove('d-none');
       outcomes.classList.add('d-none');
       confirmCopy.textContent = 'Обработка учебного платежа';
-      faceId.classList.remove('is-confirmed');
       sandbox.classList.add('is-open');
       sandbox.setAttribute('aria-hidden', 'false');
       document.body.classList.add('iphone-sandbox-open');
-      closeButton.focus();
     }
 
     function closeSandbox() {
       sandbox.classList.remove('is-open');
       sandbox.setAttribute('aria-hidden', 'true');
       document.body.classList.remove('iphone-sandbox-open');
-      document.getElementById(
-        methodSelector.value === 'apple_pay' ? 'payment-apple-pay' : 'payment-card'
-      ).focus();
     }
 
-    methodInputs.forEach(function (input) {
-      input.addEventListener('change', function () {
-        updatePaymentPanels();
-        syncMethodFromPage();
-        if (input === applePayChoice && input.checked) {
-          openSandbox();
-        } else if (input.checked && sandbox.classList.contains('is-open')) {
-          closeSandbox();
-        }
+    if (openButton) openButton.addEventListener('click', openSandbox);
+    if (closeButton) closeButton.addEventListener('click', closeSandbox);
+    if (continueButton) {
+      continueButton.addEventListener('click', function () {
+        reviewStep.classList.add('d-none');
+        confirmStep.classList.remove('d-none');
+        if (confirmButton) confirmButton.classList.add('d-none');
+        if (outcomes) outcomes.classList.add('d-none');
+        confirmCopy.textContent = 'Подтверждение Face ID и обработка платежа…';
+        window.setTimeout(function () {
+          confirmCopy.textContent = 'Оплата подтверждена!';
+          var form = document.getElementById('sandboxPaymentForm');
+          var hiddenAction = document.createElement('input');
+          hiddenAction.type = 'hidden';
+          hiddenAction.name = 'action';
+          hiddenAction.value = 'success';
+          form.appendChild(hiddenAction);
+          form.submit();
+        }, 1200);
       });
-    });
-    methodSelector.addEventListener('change', syncMethodToPage);
-    demoCards.forEach(function (card) {
-      card.addEventListener('click', function () {
-        demoCards.forEach(function (item) {
-          var selected = item === card;
-          item.classList.toggle('is-selected', selected);
-          item.setAttribute('aria-pressed', selected ? 'true' : 'false');
-        });
-      });
-    });
-    openButton.addEventListener('click', openSandbox);
-    closeButton.addEventListener('click', closeSandbox);
-    continueButton.addEventListener('click', function () {
-      reviewStep.classList.add('d-none');
-      confirmStep.classList.remove('d-none');
-      confirmButton.focus();
-    });
-    confirmButton.addEventListener('click', function () {
-      confirmButton.disabled = true;
-      confirmButton.classList.add('d-none');
-      faceId.classList.add('is-confirmed');
-      confirmCopy.textContent = 'Обработка платежа в sandbox…';
-      window.setTimeout(function () {
-        confirmCopy.textContent = 'Выберите результат демонстрационного сценария.';
-        outcomes.classList.remove('d-none');
-        outcomes.querySelector('button').focus();
-      }, 700);
-    });
-    sandbox.addEventListener('click', function (event) {
-      if (event.target.classList.contains('iphone-sandbox__backdrop')) closeSandbox();
-    });
-    document.addEventListener('keydown', function (event) {
-      if (event.key === 'Escape' && sandbox.classList.contains('is-open')) closeSandbox();
-      if (event.key === 'Tab' && sandbox.classList.contains('is-open')) {
-        var controls = Array.prototype.slice.call(
-          sandbox.querySelectorAll('button:not([disabled]), select:not([disabled])')
-        ).filter(function (control) {
-          return control.offsetParent !== null;
-        });
-        var firstControl = controls[0];
-        var lastControl = controls[controls.length - 1];
-        if (event.shiftKey && document.activeElement === firstControl) {
-          event.preventDefault();
-          lastControl.focus();
-        } else if (!event.shiftKey && document.activeElement === lastControl) {
-          event.preventDefault();
-          firstControl.focus();
-        }
-      }
-    });
-
-    if (mobileDevice && document.getElementById('payment-apple-pay')) {
-      openSandbox();
     }
+    if (sandbox) {
+      sandbox.addEventListener('click', function (event) {
+        if (event.target.classList.contains('iphone-sandbox__backdrop')) closeSandbox();
+      });
+    }
+
+    {% if not booking.is_paid and payment_simulation_enabled %}
+    (function startPaymentPolling() {
+      var statusUrl = "{% url 'bookings:booking_payment_status' booking.code %}";
+      var successUrl = "{% url 'bookings:booking_success' booking.code %}";
+      var timer = window.setInterval(function () {
+        if (document.hidden) return;
+        fetch(statusUrl, { credentials: 'same-origin', headers: { 'Accept': 'application/json' } })
+          .then(function (res) { return res.ok ? res.json() : null; })
+          .then(function (data) {
+            if (data && data.is_paid) {
+              window.clearInterval(timer);
+              window.location.href = successUrl;
+            }
+          })
+          .catch(function () {});
+      }, 2000);
+    })();
+    {% endif %}
   })();
 </script>
 {% endblock %}
