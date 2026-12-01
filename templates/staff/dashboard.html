@@ -75,7 +75,27 @@
 
     <div class="col-lg-6">
       <div class="panel-card mb-4">
-        <div class="panel-title">Новые заявки</div>
+        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+          <div class="panel-title mb-0">Новые заявки</div>
+          {% if pending %}
+            <div class="d-flex gap-1">
+              <form method="post" action="{% url 'staff:booking_bulk_pending' 'confirmed' %}" class="d-inline">
+                {% csrf_token %}
+                <button type="submit" class="btn btn-copper btn-sm"
+                        onclick="return confirm('Подтвердить все новые заявки?');">
+                  Подтвердить все
+                </button>
+              </form>
+              <form method="post" action="{% url 'staff:booking_bulk_pending' 'cancelled' %}" class="d-inline">
+                {% csrf_token %}
+                <button type="submit" class="btn btn-outline-copper btn-sm"
+                        onclick="return confirm('Отменить все новые заявки?');">
+                  Отменить все
+                </button>
+              </form>
+            </div>
+          {% endif %}
+        </div>
         {% if pending %}
           <div class="table-responsive"><table class="data-table">
             <thead><tr><th>Код</th><th>Даты</th><th>Гость</th><th></th></tr></thead>

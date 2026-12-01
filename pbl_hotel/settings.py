@@ -68,6 +68,7 @@ INSTALLED_APPS = [
 
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
+    'staff.middleware.StaffSubdomainMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
@@ -170,11 +171,11 @@ EMAIL_HOST_PASSWORD = os.environ.get('EMAIL_HOST_PASSWORD', '')
 EMAIL_USE_TLS = os.environ.get('EMAIL_USE_TLS', 'True').lower() in ('1', 'true', 'yes')
 EMAIL_USE_SSL = os.environ.get('EMAIL_USE_SSL', 'False').lower() in ('1', 'true', 'yes')
 EMAIL_TIMEOUT = int(os.environ.get('EMAIL_TIMEOUT', '10'))
-DEFAULT_FROM_EMAIL = os.environ.get('DEFAULT_FROM_EMAIL', 'Aurelio Hotel <no-reply@aureliohotel.uz>')
+DEFAULT_FROM_EMAIL = os.environ.get('DEFAULT_FROM_EMAIL', 'Aurelio Hotel <no-reply@bookbreinhotel.me>')
 SERVER_EMAIL = DEFAULT_FROM_EMAIL
 
 # Куда приходят уведомления о новых бронях (почта стойки регистрации)
-HOTEL_NOTIFY_EMAIL = 'reception@aureliohotel.uz'
+HOTEL_NOTIFY_EMAIL = 'muhammadsodiqkasimov34@gmail.com'
 HOTEL_CURRENCY = '$'
 
 # Адрес сайта для ссылок в письмах и сообщениях бота
@@ -224,3 +225,11 @@ TELEGRAM_DIGEST_HOUR = int(os.environ.get('TELEGRAM_DIGEST_HOUR', '8'))
 
 MEDIA_URL = '/media/'
 MEDIA_ROOT = BASE_DIR / 'media'
+
+# Firebase Phone Auth (для подтверждения оплаты по номеру телефона)
+FIREBASE_API_KEY = os.environ.get('FIREBASE_API_KEY', '')
+FIREBASE_AUTH_DOMAIN = os.environ.get('FIREBASE_AUTH_DOMAIN', '')
+FIREBASE_PROJECT_ID = os.environ.get('FIREBASE_PROJECT_ID', '')
+FIREBASE_STORAGE_BUCKET = os.environ.get('FIREBASE_STORAGE_BUCKET', '')
+FIREBASE_MESSAGING_SENDER_ID = os.environ.get('FIREBASE_MESSAGING_SENDER_ID', '')
+FIREBASE_APP_ID = os.environ.get('FIREBASE_APP_ID', '')

@@ -14,6 +14,11 @@ from rooms.models import Room
 BOOKING_CODE_ALPHABET = 'ACDEFGHJKLMNPQRTUVWXY34679'
 
 
+def generate_digital_key():
+    """Короткий цифровой ключ доступа к номеру, например KEY-4821."""
+    return f"KEY-{random.randint(1000, 9999)}"
+
+
 def generate_booking_code():
     """Человекочитаемый код брони, например AUR-7K4P2C.
 
@@ -82,6 +87,13 @@ class Booking(models.Model):
         STATUS_CHECKED_OUT: [],
         STATUS_CANCELLED: [],
         STATUS_NO_SHOW: [STATUS_CONFIRMED, STATUS_CANCELLED],
+    }
+
+    ADDON_CATALOG = {
+        'breakfast': ('Завтрак в номер', 15),
+        'late_checkout': ('Поздний выезд до 16:00', 25),
+        'transfer': ('Трансфер из аэропорта Ташкента', 30),
+        'parking': ('Охраняемая парковка', 10),
     }
 
     SOURCE_CHOICES = [
@@ -162,6 +174,21 @@ class Booking(models.Model):
     reminder_sent_at = models.DateTimeField(
         null=True, blank=True, verbose_name="Напоминание о заезде отправлено",
     )
+    digital_key = models.CharField(
+        max_length=12, blank=True, default='', verbose_name="Цифровой ключ",
+    )
+    arrival_time = models.CharField(
+        max_length=20, blank=True, default='', verbose_name="Ожидаемое время прибытия",
+    )
+    checked_in_online_at = models.DateTimeField(
+        null=True, blank=True, verbose_name="Онлайн-чек-ин выполнен",
+    )
+    addons = models.JSONField(
+        default=list, blank=True, verbose_name="Дополнительные услуги",
+    )
+    addons_total = models.DecimalField(
+        max_digits=10, decimal_places=2, default=0, verbose_name="Сумма доп. услуг",
+    )
 
     class Meta:
         verbose_name = "Бронирование"
@@ -224,6 +251,24 @@ class Booking(models.Model):
         """Статусы, доступные сотруднику из текущего состояния."""
         return self.STAFF_TRANSITIONS.get(self.status, [])
 
+    def calculate_addons_total(self, addon_keys=None):
+        keys = addon_keys if addon_keys is not None else (self.addons or [])
+        total = 0
+        for key in keys:
+            item = self.ADDON_CATALOG.get(key)
+            if item:
+                total += item[1]
+        return total
+
+    @property
+    def addon_labels(self):
+        return [self.ADDON_CATALOG[k][0] for k in (self.addons or []) if k in self.ADDON_CATALOG]
+
+    @property
+    def grand_total(self):
+        base = self.total_price if self.total_price is not None else (self.recalculate_total() or 0)
+        return base + (self.addons_total or 0)
+
     def recalculate_total(self):
         if self.room_id and self.check_in and self.check_out and self.check_out > self.check_in:
             return self.room.get_price_for_dates(self.check_in, self.check_out)
@@ -258,6 +303,9 @@ class Booking(models.Model):
     def save(self, *args, **kwargs):
         if not self.code:
             self.code = generate_booking_code()
+        if not self.digital_key:
+            self.digital_key = generate_digital_key()
+        self.addons_total = self.calculate_addons_total()
 
         # Итоговая сумма всегда считается из тарифа номера и количества ночей
         calculated = self.recalculate_total()

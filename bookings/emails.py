@@ -18,7 +18,7 @@ def _hotel_email():
 
 
 def _from_email():
-    return getattr(settings, 'DEFAULT_FROM_EMAIL', 'no-reply@aureliohotel.uz')
+    return getattr(settings, 'DEFAULT_FROM_EMAIL', 'no-reply@bookbreinhotel.me')
 
 
 def _send(subject, body, recipients):

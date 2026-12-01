@@ -56,10 +56,17 @@ def room_list(request):
 # 2. Подбор свободных номеров на выбранные даты
 def room_search(request):
     """Результаты поиска: какие номера свободны, сколько стоят за весь срок."""
-    form = RoomSearchForm(request.GET or None)
+    today = timezone.localdate()
+    query_data = request.GET.copy()
+    if not query_data.get('check_in') and not query_data.get('check_out'):
+        query_data['check_in'] = today.isoformat()
+        query_data['check_out'] = (today + timedelta(days=1)).isoformat()
+        query_data.setdefault('guests', '2')
+
+    form = RoomSearchForm(query_data)
     results = []
     nights = 0
-    searched = bool(request.GET)
+    searched = True
 
     if searched and form.is_valid():
         check_in = form.cleaned_data['check_in']
@@ -122,10 +129,18 @@ def room_detail(request, pk):
     upcoming = list(room.upcoming_bookings())
     reviews = room.reviews.filter(is_published=True).select_related('user')
 
+    can_review = (
+        request.user.is_authenticated
+        and Booking.objects.filter(
+            room=room, user=request.user, status=Booking.STATUS_CHECKED_OUT
+        ).exists()
+    )
+
     context = {
         'room': room,
         'booking_form': BookingForm(room=room, user=request.user, initial={'guests': 2 if room.capacity >= 2 else 1}),
         'review_form': ReviewForm(),
+        'can_review': can_review,
         'reviews': reviews,
         'upcoming': upcoming,
         'is_free_tonight': room.is_free(today, today + timedelta(days=1)),
@@ -139,6 +154,12 @@ def room_detail(request, pk):
 @require_POST
 def add_review(request, pk):
     room = get_object_or_404(Room, pk=pk)
+    has_checked_out = Booking.objects.filter(
+        room=room, user=request.user, status=Booking.STATUS_CHECKED_OUT
+    ).exists()
+    if not has_checked_out:
+        messages.error(request, "Оставить отзыв можно только после выселения из номера.")
+        return redirect('rooms:room_detail', pk=room.pk)
     form = ReviewForm(request.POST)
     if form.is_valid():
         Review.objects.update_or_create(

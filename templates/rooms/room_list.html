@@ -261,6 +261,22 @@
 
 {% block content %}
 
+<section class="py-3">
+  <div class="container">
+    <div class="p-3 px-4 rounded-4 border bg-white d-flex flex-wrap align-items-center justify-content-between gap-3">
+      <div class="d-flex flex-wrap align-items-center gap-4 small">
+        <span><strong class="text-dark">Статус отеля сегодня:</strong></span>
+        <span>Свободно сегодня: <strong class="text-success">{{ free_today_count }}</strong> из {{ total_rooms }}</span>
+        <span>Этажей: <strong>{{ total_floors }}</strong></span>
+        <span>От: <strong>{{ min_price }}</strong> / ночь</span>
+        {% if avg_rating %}<span>Рейтинг: <strong>{{ avg_rating|floatformat:1 }}★</strong> ({{ reviews_count }})</span>{% endif %}
+      </div>
+      <a href="{% url 'rooms:room_search' %}" class="btn btn-sm btn-copper">Выбрать даты и номер</a>
+    </div>
+  </div>
+</section>
+
+
 {# =========================================================== 1. Первый экран #}
 <section class="hero" aria-labelledby="hero-title">
   <div class="container">
@@ -519,6 +535,29 @@
 {% endif %}
 
 {# =========================================================== 9. Вопросы и ответы #}
+
+{# =========================================================== Призыв к бронированию #}
+<section id="cta-home" class="py-4" data-reveal aria-labelledby="final-title">
+  <div class="container">
+    <div class="final">
+      <div class="row g-4 align-items-center justify-content-between">
+        <div class="col-lg-8">
+          <h2 id="final-title">Выберите номер на свои даты</h2>
+          <p>Проверьте доступность на нужные даты и оформите бронь онлайн. Если планы изменятся, отмена бесплатна.</p>
+          <ul class="guarantees">
+            <li><i class="ph ph-check"></i>Онлайн-оплата и оплата через ресепшн после заселения</li>
+            <li><i class="ph ph-check"></i>Бесплатная отмена за 24 часа до заезда</li>
+            <li><i class="ph ph-check"></i>Мгновенное подтверждение и цифровой ключ</li>
+          </ul>
+        </div>
+        <div class="col-lg-auto">
+          <a href="{% url 'rooms:room_search' %}" class="btn btn-copper btn-lg">Показать свободные номера</a>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
 <section id="faq" class="section pt-0" data-reveal aria-labelledby="faq-title">
   <div class="container">
     <div class="section-head">
@@ -528,84 +567,110 @@
     <div class="faq">
       <details>
         <summary>Во сколько заезд и выезд?<i class="ph ph-plus" aria-hidden="true"></i></summary>
-        <div class="answer">Заезд с 14:00, выезд до 12:00. Ранний заезд или поздний выезд возможен, если номер свободен: предупредите ресепшн за сутки.</div>
+        <div class="answer">Заезд с 14:00, выезд до 12:00. В карточке брони доступен онлайн-чек-ин с цифровым ключом, а при свободных датах можно продлить проживание на +1 ночь.</div>
       </details>
       <details>
         <summary>Нужно ли платить заранее?<i class="ph ph-plus" aria-hidden="true"></i></summary>
-        <div class="answer">Нет. Проживание оплачивается при заселении наличными или картой Uzcard, Humo, Visa или Mastercard.</div>
+        <div class="answer">Бронь оформляется онлайн сразу, а оплатить можно онлайн или через стойку ресепшн после заселения (включая доплату за доп. услуги и продление).</div>
       </details>
       <details>
         <summary>Как отменить бронь?<i class="ph ph-plus" aria-hidden="true"></i></summary>
-        <div class="answer">Откройте страницу брони по коду и почте и нажмите «Отменить». Это бесплатно, если до заезда больше 24 часов. Можно отменить и по телефону.</div>
+        <div class="answer">Отменить бронь без штрафа можно в карточке брони по коду и почте более чем за 24 часа до заезда; после заселения или в день заезда обратитесь на ресепшн.</div>
       </details>
       <details>
         <summary>Завтрак входит в цену?<i class="ph ph-plus" aria-hidden="true"></i></summary>
-        <div class="answer">Да, для всех гостей номера. Шведский стол работает с 7:00 до 10:30.</div>
+        <div class="answer">Базовый тариф указан за проживание, а завтрак в номер и другие дополнительные услуги можно подключить в карточке брони с пересчётом итога.</div>
       </details>
       <details>
         <summary>Как посмотреть номер в 3D?<i class="ph ph-plus" aria-hidden="true"></i></summary>
-        <div class="answer">Откройте карточку номера. Модель загрузится на первой вкладке: вращайте её мышью или пальцем, колесом мыши можно приблизить.</div>
+        <div class="answer">Откройте карточку номера или схему этажей — на первой вкладке доступен интерактивный 3D-тур и план расположения номера на этаже.</div>
       </details>
       <details>
         <summary>Можно ли заселиться с ребёнком?<i class="ph ph-plus" aria-hidden="true"></i></summary>
-        <div class="answer">Да. Дети до 6 лет проживают бесплатно без дополнительного места. Укажите ребёнка в числе гостей, если ему нужна отдельная кровать.</div>
+        <div class="answer">Да, заселение с детьми возможно с учётом вместимости номера; пожелания к размещению можно указать при бронировании или при онлайн-чек-ине.</div>
       </details>
       <details>
         <summary>Есть ли парковка?<i class="ph ph-plus" aria-hidden="true"></i></summary>
-        <div class="answer">Да, подземная парковка отеля бесплатна для гостей. Её план есть на схеме этажей.</div>
+        <div class="answer">Да, гостям доступна парковка — подключить опцию и посмотреть схему можно через сервисы отеля и план этажей.</div>
       </details>
       <details>
         <summary>Встретите ли вы меня в аэропорту?<i class="ph ph-plus" aria-hidden="true"></i></summary>
-        <div class="answer">Да, трансфер из аэропорта Ташкента стоит $18 в одну сторону. Закажите его на ресепшн не позже чем за сутки и укажите номер рейса.</div>
+        <div class="answer">Да, трансфер из аэропорта Ташкента можно добавить в дополнительных услугах в карточке брони и указать ожидаемое время прибытия.</div>
       </details>
-    </div>
-  </div>
-</section>
-
-{# =========================================================== 10. Финальный призыв #}
-<section id="contacts" data-reveal aria-labelledby="final-title">
-  <div class="container">
-    <div class="final">
-      <div class="row g-4 align-items-center">
-        <div class="col-lg-7">
-          <h2 id="final-title">Выберите номер на свои даты</h2>
-          <p>Посмотрите, что свободно, и забронируйте без предоплаты. Если планы изменятся, отмена бесплатна.</p>
-          <ul class="guarantees">
-            <li><i class="ph ph-check"></i>Оплата при заселении</li>
-            <li><i class="ph ph-check"></i>Отмена за 24 часа бесплатно</li>
-            <li><i class="ph ph-check"></i>Подтверждение за 15 минут</li>
-          </ul>
-          <a href="{% url 'rooms:room_search' %}" class="btn btn-copper btn-lg">Показать свободные номера</a>
-        </div>
-        <div class="col-lg-5">
-          <div class="contact-card">
-            <dl>
-              <dt>Адрес</dt><dd>Ташкент, ул. Примерная, 1</dd>
-              <dt>Телефон</dt><dd><a href="tel:+998900000000">+998 (90) 000 00 00</a></dd>
-              <dt>Почта</dt><dd><a href="mailto:info@aureliohotel.uz">info@aureliohotel.uz</a></dd>
-              <dt>Ресепшн</dt><dd>круглосуточно</dd>
-            </dl>
-          </div>
-        </div>
-      </div>
     </div>
   </div>
 </section>
 
 <script type="application/ld+json">
 {
-  "@context": "https://schema.org",
-  "@type": "FAQPage",
-  "mainEntity": [
-    {"@type": "Question", "name": "Во сколько заезд и выезд?", "acceptedAnswer": {"@type": "Answer", "text": "Заезд с 14:00, выезд до 12:00. Ранний заезд или поздний выезд возможен, если номер свободен."}},
-    {"@type": "Question", "name": "Нужно ли платить заранее?", "acceptedAnswer": {"@type": "Answer", "text": "Нет. Проживание оплачивается при заселении наличными или картой Uzcard, Humo, Visa или Mastercard."}},
-    {"@type": "Question", "name": "Как отменить бронь?", "acceptedAnswer": {"@type": "Answer", "text": "На странице брони по коду и почте или по телефону. Бесплатно, если до заезда больше 24 часов."}},
-    {"@type": "Question", "name": "Завтрак входит в цену?", "acceptedAnswer": {"@type": "Answer", "text": "Да, для всех гостей номера. Шведский стол с 7:00 до 10:30."}},
-    {"@type": "Question", "name": "Как посмотреть номер в 3D?", "acceptedAnswer": {"@type": "Answer", "text": "Откройте карточку номера: 3D модель загрузится на первой вкладке."}},
-    {"@type": "Question", "name": "Можно ли заселиться с ребёнком?", "acceptedAnswer": {"@type": "Answer", "text": "Да. Дети до 6 лет проживают бесплатно без дополнительного места."}},
-    {"@type": "Question", "name": "Есть ли парковка?", "acceptedAnswer": {"@type": "Answer", "text": "Да, подземная парковка бесплатна для гостей."}},
-    {"@type": "Question", "name": "Встретите ли вы меня в аэропорту?", "acceptedAnswer": {"@type": "Answer", "text": "Да, трансфер из аэропорта стоит $18 в одну сторону, заказ за сутки."}}
-  ]
+    "@context": "https://schema.org",
+    "@type": "FAQPage",
+    "mainEntity": [
+        {
+            "@type": "Question",
+            "name": "Во сколько заезд и выезд?",
+            "acceptedAnswer": {
+                "@type": "Answer",
+                "text": "Заезд с 14:00, выезд до 12:00. В карточке брони доступен онлайн-чек-ин с цифровым ключом, а при свободных датах можно продлить проживание на +1 ночь."
+            }
+        },
+        {
+            "@type": "Question",
+            "name": "Нужно ли платить заранее?",
+            "acceptedAnswer": {
+                "@type": "Answer",
+                "text": "Бронь оформляется онлайн сразу, а оплатить можно онлайн или через стойку ресепшн после заселения (включая доплату за доп. услуги и продление)."
+            }
+        },
+        {
+            "@type": "Question",
+            "name": "Как отменить бронь?",
+            "acceptedAnswer": {
+                "@type": "Answer",
+                "text": "Отменить бронь без штрафа можно в карточке брони по коду и почте более чем за 24 часа до заезда; после заселения или в день заезда обратитесь на ресепшн."
+            }
+        },
+        {
+            "@type": "Question",
+            "name": "Завтрак входит в цену?",
+            "acceptedAnswer": {
+                "@type": "Answer",
+                "text": "Базовый тариф указан за проживание, а завтрак в номер и другие дополнительные услуги можно подключить в карточке брони с пересчётом итога."
+            }
+        },
+        {
+            "@type": "Question",
+            "name": "Как посмотреть номер в 3D?",
+            "acceptedAnswer": {
+                "@type": "Answer",
+                "text": "Откройте карточку номера или схему этажей — на первой вкладке доступен интерактивный 3D-тур и план расположения номера на этаже."
+            }
+        },
+        {
+            "@type": "Question",
+            "name": "Можно ли заселиться с ребёнком?",
+            "acceptedAnswer": {
+                "@type": "Answer",
+                "text": "Да, заселение с детьми возможно с учётом вместимости номера; пожелания к размещению можно указать при бронировании или при онлайн-чек-ине."
+            }
+        },
+        {
+            "@type": "Question",
+            "name": "Есть ли парковка?",
+            "acceptedAnswer": {
+                "@type": "Answer",
+                "text": "Да, гостям доступна парковка — подключить опцию и посмотреть схему можно через сервисы отеля и план этажей."
+            }
+        },
+        {
+            "@type": "Question",
+            "name": "Встретите ли вы меня в аэропорту?",
+            "acceptedAnswer": {
+                "@type": "Answer",
+                "text": "Да, трансфер из аэропорта Ташкента можно добавить в дополнительных услугах в карточке брони и указать ожидаемое время прибытия."
+            }
+        }
+    ]
 }
 </script>
 {% endblock %}

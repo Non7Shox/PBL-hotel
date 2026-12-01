@@ -1,0 +1,237 @@
+{% load static %}
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Aurelio Staff Portal{% endblock %}</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <script src="https://unpkg.com/@phosphor-icons/web"></script>
+  <style>
+    :root {
+      --bg-main: #f4f5f7;
+      --sidebar-bg: #181a1f;
+      --sidebar-hover: #252830;
+      --accent: #b87333;
+      --accent-hover: #9e6027;
+      --text-main: #1f2328;
+      --border-color: #e2e5ea;
+    }
+    body {
+      background-color: var(--bg-main);
+      color: var(--text-main);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      min-height: 100vh;
+      display: flex;
+      margin: 0;
+    }
+    .staff-sidebar {
+      width: 260px;
+      background: var(--sidebar-bg);
+      color: #fff;
+      display: flex;
+      flex-direction: column;
+      flex-shrink: 0;
+      position: sticky;
+      top: 0;
+      height: 100vh;
+    }
+    .sidebar-brand {
+      padding: 1.5rem 1.25rem;
+      border-bottom: 1px solid rgba(255,255,255,0.08);
+      font-weight: 700;
+      letter-spacing: 0.5px;
+      display: flex;
+      align-items: center;
+      gap: 0.6rem;
+    }
+    .sidebar-brand span.badge-staff {
+      background: var(--accent);
+      font-size: 0.7rem;
+      padding: 0.2rem 0.45rem;
+      border-radius: 4px;
+      text-transform: uppercase;
+    }
+    .sidebar-nav {
+      padding: 1rem 0.75rem;
+      flex-grow: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 0.35rem;
+    }
+    .sidebar-link {
+      color: #c5c9d3;
+      text-decoration: none;
+      padding: 0.65rem 0.9rem;
+      border-radius: 8px;
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+      font-size: 0.95rem;
+      transition: all 0.15s ease;
+    }
+    .sidebar-link:hover, .sidebar-link.active {
+      background: var(--sidebar-hover);
+      color: #fff;
+    }
+    .sidebar-link.active {
+      border-left: 3px solid var(--accent);
+    }
+    .staff-main {
+      flex-grow: 1;
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+    }
+    .staff-topbar {
+      background: #fff;
+      border-bottom: 1px solid var(--border-color);
+      padding: 0.85rem 1.75rem;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 1rem;
+    }
+    .panel-card {
+      background: #fff;
+      border: 1px solid var(--border-color);
+      border-radius: 12px;
+      padding: 1.25rem;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.03);
+    }
+    .panel-title {
+      font-weight: 600;
+      font-size: 1.05rem;
+      margin-bottom: 1rem;
+    }
+    .kpi-card {
+      background: #fff;
+      border: 1px solid var(--border-color);
+      border-radius: 12px;
+      padding: 1.1rem;
+    }
+    .kpi-value {
+      font-size: 1.65rem;
+      font-weight: 700;
+      line-height: 1.2;
+    }
+    .kpi-label {
+      font-size: 0.82rem;
+      color: #656d76;
+      margin-top: 0.25rem;
+    }
+    .btn-copper {
+      background: var(--accent);
+      color: #fff;
+      border: none;
+    }
+    .btn-copper:hover {
+      background: var(--accent-hover);
+      color: #fff;
+    }
+    .btn-outline-copper {
+      border: 1px solid var(--accent);
+      color: var(--accent);
+      background: transparent;
+    }
+    .btn-outline-copper:hover {
+      background: var(--accent);
+      color: #fff;
+    }
+    .data-table {
+      width: 100%;
+      border-collapse: collapse;
+    }
+    .data-table th {
+      font-size: 0.8rem;
+      text-transform: uppercase;
+      color: #656d76;
+      border-bottom: 1px solid var(--border-color);
+      padding: 0.6rem 0.75rem;
+    }
+    .data-table td {
+      padding: 0.75rem;
+      border-bottom: 1px solid #f0f2f5;
+      vertical-align: middle;
+    }
+    .status-chip {
+      padding: 0.25rem 0.6rem;
+      border-radius: 999px;
+      font-size: 0.78rem;
+      font-weight: 500;
+    }
+    .status-in { background: #fff3cd; color: #856404; }
+    .status-confirmed { background: #d1e7dd; color: #0f5132; }
+    .status-cancelled { background: #f8d7da; color: #842029; }
+    @media (max-width: 768px) {
+      body { flex-direction: column; }
+      .staff-sidebar { width: 100%; height: auto; position: static; }
+      .sidebar-nav { flex-direction: row; overflow-x: auto; padding: 0.5rem; }
+      .sidebar-link { white-space: nowrap; }
+    }
+  </style>
+  {% block extra_head %}{% endblock %}
+</head>
+<body>
+  <aside class="staff-sidebar">
+    <div class="sidebar-brand">
+      <i class="ph-fill ph-buildings fs-4" style="color: var(--accent);"></i>
+      <span>AURELIO</span>
+      <span class="badge-staff">Staff</span>
+    </div>
+    <nav class="sidebar-nav">
+      <a href="{% url 'staff:dashboard' %}" class="sidebar-link {% if request.resolver_match.url_name == 'dashboard' %}active{% endif %}">
+        <i class="ph ph-squares-four fs-5"></i> Дашборд
+      </a>
+      {% if not staff_profile or staff_profile.role != 'housekeeping' %}
+      <a href="{% url 'staff:desk_booking' %}" class="sidebar-link {% if request.resolver_match.url_name == 'desk_booking' %}active{% endif %}">
+        <i class="ph ph-calendar-plus fs-5"></i> Бронь на стойке
+      </a>
+      {% endif %}
+      <a href="{% url 'staff:rooms_board' %}" class="sidebar-link {% if request.resolver_match.url_name == 'rooms_board' %}active{% endif %}">
+        <i class="ph ph-bed fs-5"></i> Номера и уборка
+      </a>
+      <a href="https://bookbreinhotel.me" target="_blank" class="sidebar-link mt-auto">
+        <i class="ph ph-arrow-square-out fs-5"></i> Гостевой сайт
+      </a>
+    </nav>
+  </aside>
+
+  <div class="staff-main">
+    <header class="staff-topbar">
+      <div class="d-flex align-items-center gap-2">
+        <span class="fw-semibold">{{ request.user.get_full_name|default:request.user.username }}</span>
+        {% if staff_profile %}
+          <span class="badge bg-dark">{{ staff_profile.get_role_display }}</span>
+        {% elif request.user.is_superuser %}
+          <span class="badge bg-danger">Superuser</span>
+        {% endif %}
+      </div>
+      <form method="post" action="/logout/" class="m-0">
+        {% csrf_token %}
+        <button type="submit" class="btn btn-sm btn-outline-secondary">
+          <i class="ph ph-sign-out"></i> Выйти
+        </button>
+      </form>
+    </header>
+
+    <main class="p-3 p-md-4 flex-grow-1">
+      {% if messages %}
+        <div class="mb-3">
+          {% for message in messages %}
+            <div class="alert alert-{{ message.tags|default:'info' }} alert-dismissible fade show py-2" role="alert">
+              {{ message }}
+              <button type="button" class="btn-close py-2" data-bs-dismiss="alert"></button>
+            </div>
+          {% endfor %}
+        </div>
+      {% endif %}
+
+      {% block content %}{% endblock %}
+    </main>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+  {% block extra_js %}{% endblock %}
+</body>
+</html>

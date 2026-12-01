@@ -1,4 +1,10 @@
+import json, os, random, re, time, urllib.error, urllib.request
+import os
+import random
 from django.http import JsonResponse
+from rooms.models import Review
+from datetime import timedelta
+from datetime import date
 from datetime import datetime
 from io import BytesIO
 import secrets
@@ -10,7 +16,7 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core import signing
 from django.db import transaction
-from django.http import Http404, HttpResponse, JsonResponse
+from django.http import Http404, HttpResponse, JsonResponse, JsonResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
@@ -20,6 +26,7 @@ from rooms.models import Room
 from staff.decorators import is_staff_member
 
 from telegram_bot.guest import telegram_link
+from telegram_bot import conf as tg_conf
 
 from . import notify
 from .forms import BookingForm, BookingLookupForm
@@ -27,6 +34,12 @@ from .models import Booking
 
 CURRENCY = getattr(settings, 'HOTEL_CURRENCY', '$')
 PAYMENT_QR_TOKEN_MAX_AGE = 10 * 60
+
+
+import json as _json
+import urllib.request as _urllib_request
+import urllib.error as _urllib_error
+
 
 
 def _is_mobile_request(request):
@@ -99,6 +112,20 @@ def booking_create(request, pk):
         return redirect('rooms:room_detail', pk=room.pk)
 
     initial = {'guests': 2 if room.capacity >= 2 else 1}
+    raw_in = (request.GET.get('check_in') or '').strip()
+    raw_out = (request.GET.get('check_out') or '').strip()
+    raw_guests = (request.GET.get('guests') or '').strip()
+    try:
+        if raw_in:
+            initial['check_in'] = date.fromisoformat(raw_in)
+        if raw_out:
+            initial['check_out'] = date.fromisoformat(raw_out)
+    except ValueError:
+        pass
+    if raw_guests.isdigit():
+        g_val = int(raw_guests)
+        if 1 <= g_val <= room.capacity:
+            initial['guests'] = g_val
     form = BookingForm(request.POST or None, room=room, user=request.user, initial=initial)
 
     if request.method == 'POST' and form.is_valid():
@@ -122,6 +149,8 @@ def booking_success(request, code):
     booking = _get_booking_or_none(request, code)
     if booking is None:
         raise Http404
+    if request.GET.get('status') == '1':
+        return JsonResponse({'is_paid': bool(booking.is_paid)})
     return render(request, 'bookings/booking_success.html', {
         'booking': booking,
         'currency': CURRENCY,
@@ -130,6 +159,12 @@ def booking_success(request, code):
 
 
 def booking_payment(request, code):
+    if request.GET.get('status') == '1':
+        b_check = Booking.objects.filter(code=(code or '').strip().upper()).first()
+        if b_check is None:
+            raise Http404
+        return JsonResponse({'is_paid': bool(b_check.is_paid)})
+
     booking = _get_booking_or_none(request, code)
     if booking is None:
         booking = _booking_from_qr(request, code)
@@ -157,7 +192,6 @@ def booking_payment(request, code):
             kwargs={'code': booking.code},
         ),
     })
-
 
 def booking_payment_qr(request, code):
     booking = _get_booking_or_none(request, code)
@@ -221,9 +255,9 @@ def payment_process(request, code):
         )
         if payment_method not in (
             Booking.PAYMENT_METHOD_CLICK,
-        Booking.PAYMENT_METHOD_PAYME,
-        Booking.PAYMENT_METHOD_UZUM,
-        Booking.PAYMENT_METHOD_CARD,
+            Booking.PAYMENT_METHOD_PAYME,
+            Booking.PAYMENT_METHOD_UZUM,
+            Booking.PAYMENT_METHOD_CARD,
             Booking.PAYMENT_METHOD_APPLE_PAY,
             Booking.PAYMENT_METHOD_TEST_GATEWAY,
         ):
@@ -234,24 +268,35 @@ def payment_process(request, code):
             return redirect('bookings:booking_payment', code=booking.code)
 
         booking.payment_method = payment_method
-        booking.payment_amount = booking.total_price
+        booking.payment_amount = booking.grand_total
         if action in ('success', 'fail'):
             method_code = {
-                Booking.PAYMENT_METHOD_CLICK: 'CLICK',
+            Booking.PAYMENT_METHOD_CLICK: 'CLICK',
             Booking.PAYMENT_METHOD_PAYME: 'PAYME',
             Booking.PAYMENT_METHOD_UZUM: 'UZUM',
             Booking.PAYMENT_METHOD_CARD: 'CARD',
-                Booking.PAYMENT_METHOD_APPLE_PAY: 'APPLE',
-                Booking.PAYMENT_METHOD_TEST_GATEWAY: 'GATEWAY',
-            }[payment_method]
+            Booking.PAYMENT_METHOD_APPLE_PAY: 'APPLEPAY',
+            Booking.PAYMENT_METHOD_TEST_GATEWAY: 'GATEWAY',
+        }.get(payment_method, 'GATEWAY')
             booking.payment_id = f'SANDBOX-{method_code}-{secrets.token_urlsafe(8)}'
         else:
             booking.payment_id = None
         booking.is_paid = False
         if action == 'success':
+            if payment_method in (
+                Booking.PAYMENT_METHOD_CLICK,
+                Booking.PAYMENT_METHOD_PAYME,
+                Booking.PAYMENT_METHOD_UZUM,
+            ) and os.getenv('DEVSMS_TOKEN', '').strip():
+                sms_phone = (request.POST.get('sms_phone') or '').strip()
+                sms_code = (request.POST.get('sms_code') or '').strip()
+                otp_ok, otp_err = verify_devsms_otp(request, sms_phone, sms_code)
+                if not otp_ok:
+                    messages.error(request, otp_err)
+                    return redirect('bookings:booking_payment', code=booking.code)
             booking.payment_status = Booking.PAYMENT_PAID
             booking.is_paid = True
-            messages.success(request, "Тестовая оплата прошла успешно.")
+            messages.success(request, "Оплата прошла успешно.")
         elif action == 'fail':
             booking.payment_status = Booking.PAYMENT_FAILED
             messages.error(request, "Тестовая оплата не прошла. Попробуйте ещё раз.")
@@ -291,10 +336,21 @@ def booking_detail(request, code):
     if booking.status != Booking.STATUS_PENDING and booking.status_changed_at:
         history.append((booking.status_changed_at, booking.get_status_display()))
 
+    review_user = booking.user or (request.user if request.user.is_authenticated else None)
+    existing_review = None
+    if review_user is not None:
+        existing_review = Review.objects.filter(room=booking.room, user=review_user).first()
+    can_review = (booking.status == Booking.STATUS_CHECKED_OUT and review_user is not None)
+
     context = {
         'booking': booking,
         'history': history,
+        'addon_choices': [(k, v[0], v[1], k in (booking.addons or [])) for k, v in Booking.ADDON_CATALOG.items()],
+        'can_pay_desk': (booking.status == Booking.STATUS_CHECKED_IN and not booking.is_paid),
+        'can_extend_night': booking.status in (Booking.STATUS_PENDING, Booking.STATUS_CONFIRMED, Booking.STATUS_CHECKED_IN),
         'can_cancel': booking.is_cancellable,
+        'can_review': can_review,
+        'existing_review': existing_review,
         'telegram_link': telegram_link(booking),
         'currency': CURRENCY,
     }
@@ -396,12 +452,255 @@ def availability_api(request):
     return JsonResponse(payload)
 
 
-def booking_payment_status(request, code):
+@require_POST
+def booking_checkin(request, code):
+    """Онлайн-чек-ин гостя и выдача цифрового ключа доступа."""
+    booking = _get_booking_or_none(request, code)
+    if not booking:
+        raise Http404("Бронирование не найдено.")
+
+    if booking.status in (Booking.STATUS_CANCELLED, Booking.STATUS_CHECKED_OUT, Booking.STATUS_NO_SHOW):
+        messages.error(request, "Онлайн-чек-ин недоступен для этой брони.")
+        return redirect('bookings:booking_detail', code=booking.code)
+
+    arrival_time = (request.POST.get('arrival_time') or '').strip()[:20]
+    notes = (request.POST.get('special_requests') or '').strip()
+    if arrival_time:
+        booking.arrival_time = arrival_time
+    if notes:
+        booking.special_requests = notes
+    if not booking.digital_key:
+        from .models import generate_digital_key
+        booking.digital_key = generate_digital_key()
+    booking.checked_in_online_at = timezone.now()
+    booking.save(update_fields=['arrival_time', 'special_requests', 'digital_key', 'checked_in_online_at', 'updated_at'])
+
+    if booking.telegram_chat_id:
+        tg_conf.send_later(
+            booking.telegram_chat_id,
+            f"Онлайн-чек-ин оформлен по брони <b>{booking.code}</b> ({booking.room.title}).\n"
+            f"Ваш цифровой ключ: <code>{booking.digital_key}</code>"
+            + (f"\nВремя прибытия: {booking.arrival_time}" if booking.arrival_time else ""),
+        )
+
+    messages.success(request, f"Онлайн-чек-ин выполнен. Ваш цифровой ключ: {booking.digital_key}")
+    return redirect('bookings:booking_detail', code=booking.code)
+
+
+@require_POST
+def booking_addons(request, code):
+    """Обновление списка дополнительных услуг брони и пересчёт итога."""
+    booking = _get_booking_or_none(request, code)
+    if not booking:
+        raise Http404("Бронирование не найдено.")
+
+    if booking.status in (Booking.STATUS_CANCELLED, Booking.STATUS_CHECKED_OUT, Booking.STATUS_NO_SHOW):
+        messages.error(request, "Изменение услуг недоступно для завершённой или отменённой брони.")
+        return redirect('bookings:booking_detail', code=booking.code)
+
+    selected = [k for k in request.POST.getlist('addons') if k in Booking.ADDON_CATALOG]
+    booking.addons = selected
+    booking.addons_total = booking.calculate_addons_total(selected)
+    paid_so_far = booking.payment_amount or 0
+    if booking.is_paid and booking.grand_total > paid_so_far:
+        booking.is_paid = False
+        booking.payment_status = Booking.PAYMENT_UNPAID
+    booking.save(update_fields=['addons', 'addons_total', 'is_paid', 'payment_status', 'updated_at'])
+
+    messages.success(request, f"Дополнительные услуги обновлены (сумма доп. услуг: {CURRENCY}{booking.addons_total}).")
+    return redirect('bookings:booking_detail', code=booking.code)
+
+
+@require_POST
+def booking_extend(request, code):
+    """Продление проживания на +1 ночь, если номер свободен."""
+    booking = _get_booking_or_none(request, code)
+    if not booking:
+        raise Http404("Бронирование не найдено.")
+
+    if booking.status not in (Booking.STATUS_PENDING, Booking.STATUS_CONFIRMED, Booking.STATUS_CHECKED_IN):
+        messages.error(request, "Продлить можно только активное бронирование.")
+        return redirect('bookings:booking_detail', code=booking.code)
+
+    new_check_out = booking.check_out + timedelta(days=1)
+    if not Booking.is_room_free(booking.room, booking.check_out, new_check_out, exclude_pk=booking.pk):
+        messages.warning(request, f"На ночь с {booking.check_out:%d.%m.%Y} по {new_check_out:%d.%m.%Y} номер уже занят.")
+        return redirect('bookings:booking_detail', code=booking.code)
+
+    booking.check_out = new_check_out
+    booking.total_price = booking.recalculate_total()
+    paid_so_far = booking.payment_amount or 0
+    if booking.is_paid and booking.grand_total > paid_so_far:
+        booking.is_paid = False
+        booking.payment_status = Booking.PAYMENT_UNPAID
+    booking.save(update_fields=['check_out', 'total_price', 'is_paid', 'payment_status', 'updated_at'])
+
+    messages.success(request, f"Проживание продлено до {new_check_out:%d.%m.%Y}. Новый итог: {CURRENCY}{booking.grand_total}.")
+    return redirect('bookings:booking_detail', code=booking.code)
+@require_POST
+def booking_pay_desk(request, code):
+    """Оплата через стойку ресепшн — доступна только после заселения (checked_in)."""
+    booking = _get_booking_or_none(request, code)
+    if not booking:
+        raise Http404("Бронирование не найдено.")
+
+    if booking.status != Booking.STATUS_CHECKED_IN:
+        messages.error(request, "Оплата через стойку ресепшн доступна только после заселения гостя.")
+        return redirect('bookings:booking_detail', code=booking.code)
+
+    booking.is_paid = True
+    booking.payment_status = Booking.PAYMENT_PAID
+    booking.payment_method = 'desk'
+    booking.payment_amount = booking.grand_total
+    booking.payment_id = booking.payment_id or f"DESK-{booking.code}"
+    booking.save(update_fields=['is_paid', 'payment_status', 'payment_method', 'payment_amount', 'payment_id', 'updated_at'])
+
+    messages.success(request, f"Оплата через стойку ресепшн проведена ({CURRENCY}{booking.grand_total}).")
+    return redirect('bookings:booking_detail', code=booking.code)
+
+
+@require_POST
+def booking_review(request, code):
+    """Публикация или обновление отзыва гостем после выселения (STATUS_CHECKED_OUT)."""
     booking = _get_booking_or_none(request, code)
     if booking is None:
-        return JsonResponse({'is_paid': False, 'status': 'not_found'}, status=404)
-    return JsonResponse({
-        'is_paid': bool(booking.is_paid),
-        'payment_status': booking.payment_status,
-        'status': booking.status,
-    })
+        messages.warning(request, "Бронь не найдена. Проверьте код брони и e-mail.")
+        return redirect('bookings:booking_lookup')
+
+    if booking.status != Booking.STATUS_CHECKED_OUT:
+        messages.error(request, "Оставить отзыв можно только после завершения проживания (выезда).")
+        return redirect('bookings:booking_detail', code=booking.code)
+
+    review_user = booking.user or (request.user if request.user.is_authenticated else None)
+    if review_user is None:
+        messages.info(request, "Войдите в аккаунт, чтобы опубликовать отзыв от вашего имени.")
+        return redirect('accounts:login')
+
+    try:
+        rating = int(request.POST.get('rating', 5))
+    except (TypeError, ValueError):
+        rating = 5
+    rating = max(1, min(5, rating))
+    comment = (request.POST.get('comment') or '').strip()
+
+    if not comment:
+        messages.error(request, "Напишите пару слов о вашем проживании.")
+        return redirect('bookings:booking_detail', code=booking.code)
+
+    Review.objects.update_or_create(
+        room=booking.room,
+        user=review_user,
+        defaults={
+            'rating': rating,
+            'comment': comment,
+            'is_published': True,
+        },
+    )
+    messages.success(request, "Спасибо! Ваш отзыв после выселения опубликован.")
+    return redirect('bookings:booking_detail', code=booking.code)
+
+
+def _normalize_uz_phone(phone: str) -> str:
+    digits = re.sub(r"\D", "", phone or "")
+    if len(digits) == 9:
+        return f"998{digits}"
+    if digits.startswith("998") and len(digits) == 12:
+        return digits
+    return digits
+
+
+def send_devsms_otp(request, phone: str) -> tuple[bool, str]:
+    token = os.getenv("DEVSMS_TOKEN", "").strip()
+    service_name = os.getenv("DEVSMS_SERVICE_NAME", "PBL-hotel").strip()
+    template_type = int(os.getenv("DEVSMS_TEMPLATE_TYPE", "1"))
+
+    if not token:
+        return False, "Не настроен DEVSMS_TOKEN на сервере."
+
+    normalized_phone = _normalize_uz_phone(phone)
+    if not re.fullmatch(r"998\d{9}", normalized_phone):
+        return False, "Введите корректный номер в формате +998XXXXXXXXX."
+
+    otp_code = f"{random.randint(100000, 999999)}"
+    payload = {
+        "phone": normalized_phone,
+        "type": "universal_otp",
+        "template_type": template_type,
+        "service_name": service_name,
+        "otp_code": otp_code,
+    }
+
+    req = urllib.request.Request(
+        "https://devsms.uz/api/sms/send",
+        data=json.dumps(payload).encode("utf-8"),
+        headers={
+            "Authorization": f"Bearer {token}",
+            "Content-Type": "application/json",
+            "Accept": "application/json",
+        },
+        method="POST",
+    )
+
+    try:
+        with urllib.request.urlopen(req, timeout=10) as resp:
+            body = json.loads(resp.read().decode("utf-8"))
+    except urllib.error.HTTPError as e:
+        err_raw = e.read().decode("utf-8", errors="ignore")
+        try:
+            err_json = json.loads(err_raw)
+            return False, err_json.get("error") or f"Ошибка DevSMS ({e.code})"
+        except Exception:
+            return False, f"Ошибка DevSMS ({e.code}): {err_raw}"
+    except Exception as e:
+        return False, f"Ошибка соединения с DevSMS: {e}"
+
+    if not body.get("success"):
+        return False, body.get("error") or "Не удалось отправить SMS-код."
+
+    request.session["payment_otp"] = {
+        "phone": normalized_phone,
+        "code": otp_code,
+        "expires_at": time.time() + 180,
+        "attempts": 0,
+    }
+    request.session.modified = True
+    return True, "SMS-код отправлен."
+
+
+def verify_devsms_otp(request, phone: str, code: str) -> tuple[bool, str]:
+    otp_data = request.session.get("payment_otp")
+    if not otp_data:
+        return False, "Сначала запросите SMS-код."
+
+    if time.time() > otp_data.get("expires_at", 0):
+        request.session.pop("payment_otp", None)
+        return False, "Срок действия кода истёк. Запросите новый код."
+
+    if otp_data.get("attempts", 0) >= 5:
+        request.session.pop("payment_otp", None)
+        return False, "Превышено число попыток. Запросите новый код."
+
+    if _normalize_uz_phone(phone) != otp_data.get("phone"):
+        return False, "Номер телефона не совпадает с номером для SMS."
+
+    otp_data["attempts"] = otp_data.get("attempts", 0) + 1
+    request.session["payment_otp"] = otp_data
+    request.session.modified = True
+
+    if (code or "").strip() != otp_data.get("code"):
+        return False, "Неверный код подтверждения."
+
+    request.session.pop("payment_otp", None)
+    return True, "Код подтверждён."
+
+
+@require_POST
+def send_payment_otp_view(request):
+    try:
+        data = json.loads(request.body.decode("utf-8") or "{}")
+    except Exception:
+        data = request.POST
+
+    phone = (data.get("phone") or "").strip()
+    ok, message = send_devsms_otp(request, phone)
+    return JsonResponse({"ok": ok, "message": message}, status=200 if ok else 400)

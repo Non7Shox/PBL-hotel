@@ -83,7 +83,7 @@
               <div class="mt-auto d-flex gap-2">
                 <a href="{% url 'rooms:room_detail' room.pk %}" class="btn btn-outline-copper btn-sm flex-fill">Открыть</a>
                 {% if room.is_free %}
-                  <a href="{% url 'bookings:booking_create' room.pk %}" class="btn btn-copper btn-sm flex-fill">Забронировать</a>
+                  <a href="{% url 'bookings:booking_create' room.pk %}?check_in={{ form.check_in.value|default:''|urlencode }}&check_out={{ form.check_out.value|default:''|urlencode }}&guests={{ form.guests.value|default:''|urlencode }}" class="btn btn-copper btn-sm flex-fill">Забронировать</a>
                 {% endif %}
               </div>
               </div>

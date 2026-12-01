@@ -464,8 +464,18 @@
   .data-table tr:last-child td{ border-bottom: none; }
   .data-table tbody tr{ transition: background-color var(--dur-color) var(--ease); }
 
+
+  /* ---------------------------------------------------------- мобильная стабильность */
+  html, body{ overflow-x: clip; }
+  @media (max-width: 575.98px){
+    .site-footer .footer-inner{ padding: 20px; border-radius: var(--r-xl); }
+    .panel-card{ padding: 18px; }
+    .data-table th{ white-space: normal; padding: 8px 8px 8px 0; width: 36%; }
+    .data-table td{ padding: 8px 0 8px 8px; word-break: break-word; }
+  }
+
   /* ---------------------------------------------------------- подвал */
-  .site-footer{ color: var(--muted); font-size: 14px; line-height: 20px; padding: 64px 0 40px; margin-top: 64px; }
+  .site-footer{ color: var(--muted); font-size: 14px; line-height: 20px; padding: 24px 0 32px; margin-top: 16px; }
   .site-footer .footer-inner{
     background: var(--surface);
     border: 1px solid var(--line);
@@ -678,9 +688,9 @@
         <div class="col-6 col-lg-4">
           <h2>Ресепшн</h2>
           <ul>
-            <li>Ташкент, ул. Примерная, 1</li>
-            <li><a href="tel:+998900000000">+998 (90) 000 00 00</a></li>
-            <li><a href="mailto:info@aureliohotel.uz">info@aureliohotel.uz</a></li>
+            <li>Ташкент, Мирабадский р-н, ул. Амира Темура, 45</li>
+            <li><a href="tel:+998712345678">+998 (71) 234-56-78</a></li>
+            <li><a href="mailto:muhammadsodiqkasimov34@gmail.com">muhammadsodiqkasimov34@gmail.com</a></li>
             <li>Заезд с 14:00, выезд до 12:00</li>
           </ul>
         </div>
@@ -719,12 +729,13 @@
     window.matchMedia('(min-width: 992px)').addEventListener('change', function (mq) { if (mq.matches) setOpen(false); });
   })();
 
-  /* Тосты: исчезают сами; таймер стоит, пока вкладка скрыта или курсор на тосте */
+  /* Тосты: исчезают сами; таймер стоит, пока вкладка скрыта, курсор на тосте или удерживается касание */
   (function () {
     document.querySelectorAll('[data-toast]').forEach(function (toast) {
       var remaining = /toast-(error|danger)/.test(toast.className) ? 8000 : 5000;
       var startedAt = 0;
       var timer = null;
+      var touchPaused = false;
       function dismiss() {
         clearTimeout(timer);
         timer = null;
@@ -732,7 +743,7 @@
         setTimeout(function () { toast.remove(); }, 400);
       }
       function start() {
-        if (timer || document.hidden || toast.matches(':hover')) return;
+        if (timer || document.hidden || touchPaused || toast.matches(':hover')) return;
         startedAt = Date.now();
         timer = setTimeout(dismiss, remaining);
       }
@@ -745,6 +756,18 @@
       toast.querySelector('[data-toast-close]').addEventListener('click', dismiss);
       toast.addEventListener('mouseenter', pause);
       toast.addEventListener('mouseleave', start);
+      toast.addEventListener('touchstart', function () {
+        touchPaused = true;
+        pause();
+      }, { passive: true });
+      toast.addEventListener('touchend', function () {
+        touchPaused = false;
+        start();
+      }, { passive: true });
+      toast.addEventListener('touchcancel', function () {
+        touchPaused = false;
+        start();
+      }, { passive: true });
       document.addEventListener('visibilitychange', function () { if (document.hidden) pause(); else start(); });
       start();
     });

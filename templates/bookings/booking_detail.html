@@ -51,6 +51,36 @@
     </div>
 
     <div class="col-lg-5">
+      {% if booking.status == 'checked_out' %}
+      <div class="panel-card mb-4">
+        <div class="panel-title">Оцените проживание</div>
+        {% if can_review %}
+          <p class="small text-muted mb-2">
+            {% if existing_review %}Вы уже оставили отзыв — при желании его можно обновить.{% else %}Выезд завершён. Поделитесь впечатлением о номере {{ booking.room.title }}.{% endif %}
+          </p>
+          <form method="post" action="{% url 'bookings:booking_review' booking.code %}" class="d-flex flex-column gap-2">
+            {% csrf_token %}
+            <label class="form-label small mb-0">Оценка</label>
+            <select name="rating" class="form-select form-select-sm">
+              <option value="5" {% if not existing_review or existing_review.rating == 5 %}selected{% endif %}>★★★★★ (5 — Отлично)</option>
+              <option value="4" {% if existing_review and existing_review.rating == 4 %}selected{% endif %}>★★★★☆ (4 — Хорошо)</option>
+              <option value="3" {% if existing_review and existing_review.rating == 3 %}selected{% endif %}>★★★☆☆ (3 — Нормально)</option>
+              <option value="2" {% if existing_review and existing_review.rating == 2 %}selected{% endif %}>★★☆☆☆ (2 — Плохо)</option>
+              <option value="1" {% if existing_review and existing_review.rating == 1 %}selected{% endif %}>★☆☆☆☆ (1 — Ужасно)</option>
+            </select>
+            <label class="form-label small mb-0">Ваш отзыв</label>
+            <textarea name="comment" rows="3" class="form-control form-control-sm" placeholder="Что понравилось в номере и сервисе..." required>{% if existing_review %}{{ existing_review.comment }}{% endif %}</textarea>
+            <button type="submit" class="btn btn-sm btn-copper mt-1">
+              {% if existing_review %}Обновить отзыв{% else %}Опубликовать отзыв{% endif %}
+            </button>
+          </form>
+        {% else %}
+          <p class="small text-muted mb-2">Чтобы оставить отзыв о проживании, войдите в аккаунт.</p>
+          <a href="{% url 'accounts:login' %}?next={{ request.path }}" class="btn btn-sm btn-outline-copper w-100">Войти и оставить отзыв</a>
+        {% endif %}
+      </div>
+      {% endif %}
+
       <div class="panel-card mb-4">
         <div class="panel-title">Управление</div>
         {% if can_cancel %}
@@ -64,19 +94,76 @@
           </form>
         {% else %}
           <p class="small text-muted mb-2">Онлайн-отмена для этой брони недоступна.</p>
-          <p class="small mb-0">Позвоните на ресепшн: <strong>+998 (90) 000-00-00</strong></p>
+          <p class="small mb-0">Позвоните на ресепшн: <strong>+998 (71) 234-56-78</strong></p>
         {% endif %}
       </div>
 
       {% include 'bookings/_telegram_card.html' %}
 
       <div class="panel-card mb-4">
+        <div class="panel-title">Онлайн-чек-ин и цифровой ключ</div>
+        <p class="small text-muted mb-2">Цифровой ключ номера: <strong class="text-dark">{{ booking.digital_key }}</strong></p>
+        {% if booking.checked_in_online_at %}
+          <p class="small text-success mb-2">Подтверждено онлайн {{ booking.checked_in_online_at|date:"d.m.Y H:i" }}{% if booking.arrival_time %} · прибытие к {{ booking.arrival_time }}{% endif %}</p>
+        {% endif %}
+        <form method="post" action="{% url 'bookings:booking_checkin' booking.code %}" class="d-flex flex-column gap-2">
+          {% csrf_token %}
+          <label class="form-label small mb-0">Ожидаемое время прибытия</label>
+          <input type="text" name="arrival_time" value="{{ booking.arrival_time }}" placeholder="Например, 15:30" class="form-control form-control-sm">
+          <label class="form-label small mb-0">Пожелания к заезду</label>
+          <input type="text" name="special_requests" value="{{ booking.special_requests }}" placeholder="Тихий номер, детская кроватка..." class="form-control form-control-sm">
+          <button type="submit" class="btn btn-sm btn-copper mt-1">Подтвердить онлайн-чек-ин</button>
+        </form>
+      </div>
+
+      <div class="panel-card mb-4">
+        <div class="panel-title">Доп. услуги и продление</div>
+        <form method="post" action="{% url 'bookings:booking_addons' booking.code %}" class="mb-3">
+          {% csrf_token %}
+          {% for key, label, price, checked in addon_choices %}
+            <div class="form-check small mb-1">
+              <input class="form-check-input" type="checkbox" name="addons" value="{{ key }}" id="addon_{{ key }}" {% if checked %}checked{% endif %}>
+              <label class="form-check-label d-flex justify-content-between" for="addon_{{ key }}">
+                <span>{{ label }}</span>
+                <strong>+{{ currency }}{{ price }}</strong>
+              </label>
+            </div>
+          {% endfor %}
+          <button type="submit" class="btn btn-sm btn-outline-secondary w-100 mt-2">Сохранить услуги ({{ currency }}{{ booking.addons_total }})</button>
+        </form>
+        {% if can_extend_night %}
+          <form method="post" action="{% url 'bookings:booking_extend' booking.code %}">
+            {% csrf_token %}
+            <button type="submit" class="btn btn-sm btn-outline-copper w-100">Продлить на +1 ночь</button>
+          </form>
+        {% endif %}
+        <div class="small mt-3 pt-2 border-top d-flex align-items-center justify-content-between gap-2">
+          <span class="text-muted">Итого с услугами:</span>
+          <strong class="text-nowrap">{{ currency }}{{ booking.grand_total }}</strong>
+        </div>
+        {% if not booking.is_paid and booking.status != 'cancelled' %}
+          <a href="{% url 'bookings:booking_payment' booking.code %}" class="btn btn-sm btn-copper w-100 mt-2">
+            Оплатить онлайн ({{ currency }}{{ booking.grand_total }})
+          </a>
+        {% endif %}
+        {% if can_pay_desk %}
+          <form method="post" action="{% url 'bookings:booking_pay_desk' booking.code %}" class="mt-2">
+            {% csrf_token %}
+            <button type="submit" class="btn btn-sm btn-outline-secondary w-100">
+              Оплатить через стойку ресепшн
+            </button>
+          </form>
+        {% endif %}
+      </div>
+
+
+      <div class="panel-card mb-4">
         <div class="panel-title">Перед приездом</div>
         <ul class="list-unstyled small mb-0 d-flex flex-column gap-2">
           <li><i class="ph ph-clock me-2" style="color: var(--muted);"></i>Заезд с 14:00, выезд до 12:00</li>
-          <li><i class="ph ph-phone me-2" style="color: var(--muted);"></i>+998 (90) 000-00-00</li>
-          <li><i class="ph ph-envelope-simple me-2" style="color: var(--muted);"></i>info@aureliohotel.uz</li>
-          <li><i class="ph ph-map-pin me-2" style="color: var(--muted);"></i>Ташкент, ул. Примерная, 1</li>
+          <li><i class="ph ph-phone me-2" style="color: var(--muted);"></i>+998 (71) 234-56-78</li>
+          <li><i class="ph ph-envelope-simple me-2" style="color: var(--muted);"></i>muhammadsodiqkasimov34@gmail.com</li>
+          <li><i class="ph ph-map-pin me-2" style="color: var(--muted);"></i>г. Ташкент, Юнусабадский р-н, ул. Амира Темура, 108</li>
         </ul>
       </div>
 

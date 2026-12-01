@@ -35,14 +35,6 @@ class SmartLoginView(LoginView):
         return form
 
     def form_valid(self, form):
-        user = form.get_user()
-        if is_staff_member(user):
-            logout(self.request)
-            messages.warning(
-                self.request,
-                "Не удалось выполнить вход. Проверьте данные и попробуйте снова.",
-            )
-            return redirect('accounts:login')
         return super().form_valid(form)
 
     def get_success_url(self):

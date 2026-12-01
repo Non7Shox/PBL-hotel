@@ -166,3 +166,27 @@ def housekeeping_action(request, pk):
         messages.success(request, f"Номер {room.display_number}: {room.get_housekeeping_display()}")
     return redirect('staff:rooms_board')
 
+
+
+@staff_required
+@require_POST
+def booking_bulk_pending(request, action):
+    """Массовое действие над новыми заявками (pending): confirmed или cancelled."""
+    if action not in (Booking.STATUS_CONFIRMED, Booking.STATUS_CANCELLED):
+        messages.error(request, "Недопустимое массовое действие.")
+        return redirect('staff:dashboard')
+
+    qs = Booking.objects.select_related('room').filter(status=Booking.STATUS_PENDING)
+    updated = 0
+    actor = request.user.get_full_name() or request.user.username
+    for booking in qs:
+        try:
+            booking.set_status(action)
+        except ValidationError:
+            continue
+        notify.status_changed(booking, actor=actor)
+        updated += 1
+
+    verb = "Подтверждено" if action == Booking.STATUS_CONFIRMED else "Отменено"
+    messages.success(request, f"{verb} заявок: {updated}.")
+    return redirect('staff:dashboard')
