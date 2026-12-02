@@ -200,3 +200,55 @@ def booking_bulk_pending(request, action):
     verb = "Подтверждено" if action == Booking.STATUS_CONFIRMED else "Отменено"
     messages.success(request, f"{verb} заявок: {updated}.")
     return redirect('staff:dashboard')
+
+@staff_required
+def grid(request):
+    """???????? ????????? ??????? ?? ????."""
+    today = timezone.localdate()
+    start_raw = request.GET.get('start')
+    start = today
+    if start_raw:
+        try:
+            start = date.fromisoformat(start_raw)
+        except ValueError:
+            start = today
+
+    try:
+        days_count = max(1, min(60, int(request.GET.get('days', 14))))
+    except (TypeError, ValueError):
+        days_count = 14
+
+    rows = occupancy_grid(start, days_count)
+    days_list = [start + timedelta(days=i) for i in range(days_count)]
+    context = {
+        'today': today,
+        'start': start,
+        'prev_start': (start - timedelta(days=7)).isoformat(),
+        'next_start': (start + timedelta(days=7)).isoformat(),
+        'days': days_list,
+        'days_list': days_list,
+        'days_count': days_count,
+        'rows': rows,
+    }
+    context.update(_panel_nav(request, 'grid'))
+    return render(request, 'staff/grid.html', context)
+@staff_required
+def analytics_view(request):
+    """Аналитика загрузки и выручки за период."""
+    today = timezone.localdate()
+    try:
+        days = max(1, min(90, int(request.GET.get('days', 30))))
+    except (TypeError, ValueError):
+        days = 30
+
+    data = analytics(today, days)
+    context = {
+        'today': today,
+        'start': today,
+        'days': days,
+        'analytics': data,
+    }
+    if isinstance(data, dict):
+        context.update(data)
+    context.update(_panel_nav(request, 'analytics'))
+    return render(request, 'staff/analytics.html', context)
