@@ -1,17 +1,15 @@
-{% extends 'base.html' %}
+{% extends 'panel/base.html' %}
 
 {% block title %}Панель персонала — Aurelio Hotel{% endblock %}
 
-{% block content %}
-<section class="page-band">
-  <div class="container">
+{% block panel %}
+<header class="mb-4">
     <span class="hero-eyebrow">Рабочая панель · {{ today|date:"d.m.Y" }}</span>
     <h1 class="mt-3">Ресепшн</h1>
     <p>Заезды и выезды сегодня, новые заявки, загрузка отеля {{ occupancy }}%.</p>
-  </div>
-</section>
+  </header>
 
-<div class="container pb-5">
+<div class="pb-2">
   <div class="row g-3 mb-4">
     <div class="col-6 col-lg"><div class="kpi-card"><div class="kpi-value">{{ kpi.arrivals }}</div><div class="kpi-label">Заезды</div></div></div>
     <div class="col-6 col-lg"><div class="kpi-card"><div class="kpi-value">{{ kpi.departures }}</div><div class="kpi-label">Выезды</div></div></div>
@@ -22,11 +20,13 @@
 
   <div class="d-flex flex-wrap gap-3 mb-4">
     <a href="{% url 'staff:desk_booking' %}" class="btn btn-copper px-4">Бронь на стойке</a>
+    {% if not staff_profile or staff_profile.can_manage_bookings %}<a href="{% url 'staff:grid' %}" class="btn btn-outline-copper px-4">Шахматка</a>{% endif %}
+    {% if not staff_profile or staff_profile.is_manager %}<a href="{% url 'staff:analytics' %}" class="btn btn-outline-copper px-4">Аналитика</a>{% endif %}
     <a href="{% url 'staff:rooms_board' %}" class="btn btn-outline-copper px-4">Номера и уборка</a>
   </div>
 
   <div class="row g-4">
-    <div class="col-lg-6">
+    <div class="col-12">
       <div class="panel-card mb-4">
         <div class="panel-title">Заезды сегодня</div>
         {% if arrivals %}
@@ -73,7 +73,7 @@
       </div>
     </div>
 
-    <div class="col-lg-6">
+    <div class="col-12">
       <div class="panel-card mb-4">
         <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
           <div class="panel-title mb-0">Новые заявки</div>

@@ -1,4 +1,4 @@
-from datetime import timedelta
+from datetime import date, timedelta
 
 from django.contrib import messages
 from django.core.exceptions import ValidationError
@@ -11,8 +11,10 @@ from bookings import notify
 from bookings.models import Booking
 from rooms.models import Floor, Room
 
-from .decorators import staff_required
+from .decorators import is_hotel_admin, role_required, staff_required
 from .forms import DeskBookingForm
+from .models import StaffProfile
+from .reports import analytics, occupancy_grid
 
 STATUS_COLUMNS = [
     (Booking.STATUS_PENDING, "Новые заявки"),
@@ -36,6 +38,11 @@ STATUS_CSS = {
     Booking.STATUS_CANCELLED: 'status-cancelled',
     Booking.STATUS_NO_SHOW: 'status-noshow',
 }
+
+
+def _panel_nav(request, section):
+    """Боковое меню админ-панели: видно только тем, кому доступна админ-панель."""
+    return {'section': section, 'hide_side': not is_hotel_admin(request.user)}
 
 
 @staff_required
@@ -80,6 +87,7 @@ def dashboard(request):
         'action_labels': ACTION_LABELS,
         'status_css': STATUS_CSS,
     }
+    context.update(_panel_nav(request, 'desk'))
     return render(request, 'staff/dashboard.html', context)
 
 
@@ -114,6 +122,7 @@ def rooms_board(request):
         ),
         'today': today,
     }
+    context.update(_panel_nav(request, 'desk'))
     return render(request, 'staff/rooms_board.html', context)
 
 
@@ -131,6 +140,7 @@ def desk_booking(request):
         'form': form,
         'recent': Booking.objects.select_related('room').order_by('-created_at')[:8],
     }
+    context.update(_panel_nav(request, 'desk'))
     return render(request, 'staff/desk_booking.html', context)
 
 
