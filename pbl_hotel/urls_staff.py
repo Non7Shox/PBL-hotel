@@ -15,6 +15,7 @@ urlpatterns = [
     path('terms/', TemplateView.as_view(template_name='pages/terms.html'), name='terms'),
     path('accounts/', include('accounts.urls')),
     path('bookings/', include('bookings.urls')),
+    path('panel/', include('staff.panel_urls')),
     path('', include('staff.urls')),
     path('rooms/', include('rooms.urls')),
     re_path(r'^media/(?P<path>.*)$', serve, {'document_root': settings.MEDIA_ROOT}),
