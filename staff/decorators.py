@@ -55,3 +55,13 @@ def role_required(*roles):
         return _wrapped
 
     return decorator
+
+
+def is_hotel_admin(user):
+    """Администратор отеля / суперпользователь."""
+    if not user.is_authenticated:
+        return False
+    if user.is_superuser:
+        return True
+    profile = get_staff_profile(user)
+    return bool(profile and getattr(profile, 'role', None) == 'admin')

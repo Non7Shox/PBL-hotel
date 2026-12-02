@@ -83,3 +83,38 @@ class ReviewForm(forms.ModelForm):
         }
         labels = {'rating': "Оценка", 'comment': "Отзыв"}
 
+
+
+class MatchmakerForm(forms.Form):
+    """Форма подбора подходящих номеров."""
+
+    check_in = forms.DateField(
+        required=False,
+        widget=forms.DateInput(attrs={'type': 'date', 'class': 'form-control'}),
+    )
+    check_out = forms.DateField(
+        required=False,
+        widget=forms.DateInput(attrs={'type': 'date', 'class': 'form-control'}),
+    )
+    guests = forms.IntegerField(
+        required=False,
+        min_value=1,
+        max_value=8,
+        widget=forms.NumberInput(attrs={'class': 'form-control', 'min': 1, 'max': 8}),
+    )
+    floor = forms.ModelChoiceField(
+        queryset=None,
+        required=False,
+        widget=forms.Select(attrs={'class': 'form-select'}),
+    )
+    max_price = forms.DecimalField(
+        required=False,
+        min_value=0,
+        widget=forms.NumberInput(attrs={'class': 'form-control'}),
+    )
+
+    def __init__(self, *args, **kwargs):
+        from .models import Floor
+
+        super().__init__(*args, **kwargs)
+        self.fields['floor'].queryset = Floor.objects.order_by('number')
