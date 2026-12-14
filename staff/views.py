@@ -8,6 +8,7 @@ from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from bookings import notify
+from datetime import date, timedelta
 from bookings.models import Booking
 from rooms.models import Floor, Room
 
@@ -200,3 +201,29 @@ def booking_bulk_pending(request, action):
     verb = "Подтверждено" if action == Booking.STATUS_CONFIRMED else "Отменено"
     messages.success(request, f"{verb} заявок: {updated}.")
     return redirect('staff:dashboard')
+
+@staff_required
+def grid(request):
+    """Шахматка занятости номеров по дням."""
+    today = timezone.localdate()
+    start_raw = request.GET.get('start')
+    start = today
+    if start_raw:
+        try:
+            start = date.fromisoformat(start_raw)
+        except ValueError:
+            start = today
+
+    days_count = 14
+    rows = occupancy_grid(start, days_count)
+    days_list = [start + timedelta(days=i) for i in range(days_count)]
+    context = {
+        'today': today,
+        'start': start,
+        'prev_start': (start - timedelta(days=7)).isoformat(),
+        'next_start': (start + timedelta(days=7)).isoformat(),
+        'days': days_list,
+        'rows': rows,
+    }
+    context.update(_panel_nav(request, 'grid'))
+    return render(request, 'staff/grid.html', context)

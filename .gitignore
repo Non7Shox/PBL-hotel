@@ -11,3 +11,5 @@ venv/
 
 # Collected static files
 staticfiles/
+
+prod_db.sqlite3

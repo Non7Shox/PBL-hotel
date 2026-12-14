@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project version="4">
+  <component name="WebServers">
+    <option name="servers">
+      <webServer id="51791113-4489-4662-bcd3-21701fd477cf" name="pbl-hotrl-vm">
+        <fileTransfer accessType="SFTP" host="bookbreinhotel.me" port="22" sshConfigId="4d50cb89-b36f-45b1-850d-b5160418495b" sshConfig="azureuser@bookbreinhotel.me:22 key" keyPair="true">
+          <advancedOptions>
+            <advancedOptions dataProtectionLevel="Private" keepAliveTimeout="0" passiveMode="true" shareSSLContext="true" />
+          </advancedOptions>
+        </fileTransfer>
+      </webServer>
+    </option>
+  </component>
+</project>

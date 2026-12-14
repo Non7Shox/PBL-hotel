@@ -35,22 +35,28 @@ Full Django admin interface with inline seasonal rates, amenity management, and 
 ## 🗂 Project Structure
 
 ```
-PBL-hotel/
+PBLhotel2version/
 ├── pbl_hotel/          # Django project config (settings, root URLs)
 ├── accounts/           # Guest registration, login, staff login, profile
 ├── bookings/           # Booking model, forms, views, URL routing
 ├── rooms/              # Room, Floor, Amenity, SeasonalRate, Review models
 ├── staff/              # Staff profiles, roles, dashboard views
+├── telegram_bot/       # Guest/reception Telegram bot and scheduled digests
 ├── templates/          # Global HTML templates (Jinja-style Django templates)
-│   ├── base.html
-│   ├── accounts/
-│   ├── bookings/
-│   ├── rooms/
-│   └── staff/
-├── media/              # Uploaded images & 3D models (.glb)
+├── static/              # Project-wide static assets
+├── media/               # Uploaded images & 3D models (.glb)
+├── tests/
+│   ├── manual/          # One-off scripts; not the automated Django test suite
+│   └── diagnostics/     # URL/view inspection script and its captured output
+├── scripts/
+│   └── legacy_patches/  # Archived one-off source patchers; do not run routinely
+├── docs/                # Russian project guide and analysis PDF
 ├── manage.py
 └── requirements.txt
 ```
+
+For an explanation of the apps, request flows, file locations, current test
+results, and recommendations, see [`docs/PROJECT_GUIDE_RU.md`](docs/PROJECT_GUIDE_RU.md).
 
 ---
 
