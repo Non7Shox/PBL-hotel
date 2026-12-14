@@ -32,7 +32,9 @@ class Command(BaseCommand):
                 self.stdout.write(f"  пропуск: {room}: 3D тур уже есть")
                 continue
 
-            data = build_room_glb(variant=room.pk - 1, capacity=room.capacity, name=room.title)
+            data = build_room_glb(
+                variant=room.pk - 1, capacity=room.capacity, name=room.title, room_type=room.room_type,
+            )
             filename = f"room-{room.pk}.glb"
             room.model_3d.save(filename, ContentFile(data), save=False)
             room.save(update_fields=['model_3d'])

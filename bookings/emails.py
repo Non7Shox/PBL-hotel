@@ -50,12 +50,17 @@ def booking_summary(booking):
 
 
 def notify_booking_created(booking):
-    """Письмо гостю с подтверждением получения заявки + копия на стойку."""
+    """Письмо гостю о брони и копия на стойку."""
+    if booking.status == booking.STATUS_CONFIRMED:
+        guest_status = 'Ваша бронь подтверждена. Оплатите проживание при заселении на стойке ресепшн.'
+        subject = f"Бронь {booking.code} подтверждена"
+    else:
+        guest_status = 'Завершите онлайн-оплату — бронь подтвердится автоматически после успешного платежа.'
+        subject = f"Завершите оплату брони {booking.code}"
     guest_body = '\n'.join([
         f"Здравствуйте, {booking.guest_name}!",
         '',
-        'Мы получили вашу заявку на бронирование в отеле Aurelio.',
-        'Администратор подтвердит её в течение 15 минут.',
+        guest_status,
         '',
         booking_summary(booking),
         '',
@@ -64,10 +69,10 @@ def notify_booking_created(booking):
         '',
         'Aurelio Hotel · Ташкент · +998 (90) 000-00-00',
     ])
-    _send(f"Заявка на бронь {booking.code} принята", guest_body, [booking.guest_email])
+    _send(subject, guest_body, [booking.guest_email])
 
     staff_body = '\n'.join([
-        'НОВАЯ ЗАЯВКА НА БРОНИРОВАНИЕ',
+        'НОВАЯ БРОНЬ',
         '',
         booking_summary(booking),
         '',

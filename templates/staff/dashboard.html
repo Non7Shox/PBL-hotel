@@ -5,7 +5,7 @@
 {% block panel %}
 <header class="mb-4">
     <span class="hero-eyebrow">Рабочая панель · {{ today|date:"d.m.Y" }}</span>
-    <h1 class="mt-3">Ресепшн</h1>
+    <h1 class="mt-3">{% if staff_profile and staff_profile.is_manager %}Панель менеджера{% else %}Ресепшн{% endif %}</h1>
     <p>Заезды и выезды сегодня, новые заявки, загрузка отеля {{ occupancy }}%.</p>
   </header>
 
@@ -39,9 +39,13 @@
                   <td>{{ b.room.title }}</td>
                   <td>{{ b.guest_name }}</td>
                   <td>
-                    <form method="post" action="{% url 'staff:booking_action' b.pk 'checked_in' %}">
-                      {% csrf_token %}<button class="btn btn-copper btn-sm">{{ action_labels.checked_in }}</button>
-                    </form>
+                    {% if b.status == 'confirmed' %}
+                      <form method="post" action="{% url 'staff:booking_action' b.pk 'checked_in' %}">
+                        {% csrf_token %}<button class="btn btn-copper btn-sm">{{ action_labels.checked_in }}</button>
+                      </form>
+                    {% else %}
+                      <span class="text-muted small">Ожидает оплаты</span>
+                    {% endif %}
                   </td>
                 </tr>
               {% endfor %}

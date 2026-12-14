@@ -5,7 +5,6 @@ from django.db import models
 class Floor(models.Model):
     number = models.IntegerField(unique=True, verbose_name="Номер этажа")
     title = models.CharField(max_length=100, verbose_name="Название этажа")
-    plan_image = models.ImageField(upload_to='floors/', blank=True, null=True, verbose_name="2D-схема этажа")
 
     class Meta:
         verbose_name = "Этаж"
@@ -35,6 +34,8 @@ class Amenity(models.Model):
 
 
 class Room(models.Model):
+    BOOKABLE_HOUSEKEEPING_STATUSES = ('clean', 'inspected')
+
     HOUSEKEEPING_CHOICES = [
         ('clean', 'Чисто'),
         ('dirty', 'Требует уборки'),
@@ -42,6 +43,13 @@ class Room(models.Model):
         ('out_of_service', 'Вне эксплуатации'),
     ]
 
+    ROOM_TYPE_CHOICES = [
+        ('economy', 'Эконом'),
+        ('standard', 'Стандарт'),
+        ('deluxe', 'Делюкс'),
+        ('family', 'Семейный'),
+        ('suite', 'Люкс'),
+    ]
     floor = models.ForeignKey(
         Floor,
         on_delete=models.CASCADE,
@@ -54,6 +62,10 @@ class Room(models.Model):
         max_length=10, blank=True, verbose_name="Номер комнаты", help_text="Например, 201"
     )
     title = models.CharField(max_length=200, verbose_name="Название номера")
+    room_type = models.CharField(
+        max_length=20, choices=ROOM_TYPE_CHOICES, default='standard', verbose_name="Тип номера",
+        help_text="Влияет на размер номера на 3D-схеме и на сгенерированную 3D-модель",
+    )
     description = models.TextField(verbose_name="Описание")
     image = models.ImageField(upload_to='rooms/', blank=True, null=True, verbose_name="Фото номера")
     price_per_night = models.DecimalField(max_digits=10, decimal_places=2, verbose_name="Цена за ночь ($)")
@@ -70,8 +82,6 @@ class Room(models.Model):
         help_text="Формат model-viewer: «поворот наклон расстояние», например: 90deg 55deg auto. "
                   "Если задан, модель не вращается сама. Пусто — ракурс по умолчанию.",
     )
-    x_pos = models.IntegerField(default=50, verbose_name="Позиция X (%)")
-    y_pos = models.IntegerField(default=50, verbose_name="Позиция Y (%)")
     is_active = models.BooleanField(default=True, verbose_name="Доступен для бронирования")
     housekeeping = models.CharField(
         max_length=20, choices=HOUSEKEEPING_CHOICES, default='clean', verbose_name="Статус уборки"
@@ -96,7 +106,10 @@ class Room(models.Model):
 
     @property
     def is_bookable(self):
-        return self.is_active and self.housekeeping != 'out_of_service'
+        return (
+            self.is_active
+            and self.housekeeping in self.BOOKABLE_HOUSEKEEPING_STATUSES
+        )
 
     @property
     def average_rating(self):

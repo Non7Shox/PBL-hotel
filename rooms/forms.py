@@ -3,7 +3,7 @@ from datetime import timedelta
 from django import forms
 from django.utils import timezone
 
-from .models import Review
+from .models import Amenity, Review
 
 
 class RoomSearchForm(forms.Form):
@@ -89,15 +89,12 @@ class MatchmakerForm(forms.Form):
     """Форма подбора подходящих номеров."""
 
     check_in = forms.DateField(
-        required=False,
         widget=forms.DateInput(attrs={'type': 'date', 'class': 'form-control'}),
     )
     check_out = forms.DateField(
-        required=False,
         widget=forms.DateInput(attrs={'type': 'date', 'class': 'form-control'}),
     )
     guests = forms.IntegerField(
-        required=False,
         min_value=1,
         max_value=8,
         widget=forms.NumberInput(attrs={'class': 'form-control', 'min': 1, 'max': 8}),
@@ -112,9 +109,40 @@ class MatchmakerForm(forms.Form):
         min_value=0,
         widget=forms.NumberInput(attrs={'class': 'form-control'}),
     )
+    wishes = forms.ModelMultipleChoiceField(
+        queryset=Amenity.objects.none(),
+        required=False,
+        label="Удобства",
+        widget=forms.CheckboxSelectMultiple,
+    )
+    priority = forms.ChoiceField(
+        choices=(
+            ('balance', "Баланс"),
+            ('price', "Цена"),
+            ('comfort', "Комфорт"),
+        ),
+        required=False,
+        initial='balance',
+        label="Что важнее",
+        widget=forms.Select(attrs={'class': 'form-select'}),
+    )
 
     def __init__(self, *args, **kwargs):
         from .models import Floor
 
         super().__init__(*args, **kwargs)
         self.fields['floor'].queryset = Floor.objects.order_by('number')
+        self.fields['wishes'].queryset = Amenity.objects.order_by('name')
+
+    def clean(self):
+        cleaned = super().clean()
+        check_in = cleaned.get('check_in')
+        check_out = cleaned.get('check_out')
+        if check_in and check_in < timezone.localdate():
+            self.add_error('check_in', "Дата заезда не может быть в прошлом.")
+        if check_in and check_out and check_out <= check_in:
+            self.add_error('check_out', "Дата выезда должна быть позже даты заезда.")
+        return cleaned
+
+    def clean_priority(self):
+        return self.cleaned_data.get('priority') or 'balance'

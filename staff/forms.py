@@ -18,7 +18,10 @@ class DeskBookingForm(BookingForm):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, room=None, **kwargs)
-        self.fields['room'].queryset = Room.objects.filter(is_active=True).select_related('floor')
+        self.fields['room'].queryset = Room.objects.filter(
+            is_active=True,
+            housekeeping__in=Room.BOOKABLE_HOUSEKEEPING_STATUSES,
+        ).select_related('floor')
         self.order_fields(
             ['room', 'check_in', 'check_out', 'guests', 'guest_name', 'guest_email', 'guest_phone', 'special_requests']
         )

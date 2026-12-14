@@ -1,4 +1,5 @@
 {% extends 'base.html' %}
+{% load static %}
 
 {% block title %}Регистрация — Aurelio Hotel{% endblock %}
 
@@ -7,13 +8,13 @@
   <div class="container">
     <span class="hero-eyebrow">Новый гость</span>
     <h1 class="mt-3">Создать аккаунт</h1>
-    <p>Аккаунт запоминает ваши брони и ускоряет следующее оформление.</p>
+    <p>Сохраните бронирования и быстрее оформляйте следующие поездки.</p>
   </div>
 </section>
 
 <div class="container pb-5">
   <div class="row g-4 justify-content-center">
-    <div class="col-lg-6">
+    <div class="col-lg-7">
       <div class="panel-card">
         {% if pending_signup %}
           <h2 class="h5">Подтвердите электронную почту</h2>
@@ -29,26 +30,45 @@
           <form method="post" action="{% url 'accounts:otp_send' %}" class="mt-3">
             {% csrf_token %}
             <input type="hidden" name="purpose" value="signup">
-            <input type="hidden" name="identifier" value="{{ pending_signup.user.email }}">
-            <button type="submit" class="btn btn-outline-copper w-100">Отправить код повторно</button>
+            <input id="signup-resend-identifier" type="hidden" name="identifier" value="{{ pending_signup.user.email }}">
+            <button
+              type="submit"
+              class="btn btn-outline-copper w-100"
+              data-otp-resend
+              data-resend-seconds="{{ otp_resend_seconds }}"
+              data-resend-identifier="{{ pending_signup.user.email }}"
+              data-ready-label="Отправить код повторно"
+              {% if otp_resend_seconds %}disabled{% endif %}>
+              <span data-resend-label>{% if otp_resend_seconds %}Повторная отправка через {{ otp_resend_seconds }} с{% else %}Отправить код повторно{% endif %}</span>
+            </button>
           </form>
         {% else %}
           {% if form.non_field_errors %}
             <div class="alert alert-aurelio alert-danger">{{ form.non_field_errors }}</div>
           {% endif %}
+          <p class="small text-muted">Почта нужна для подтверждения регистрации, телефон — для связи.</p>
           <form method="post" novalidate>
             {% csrf_token %}
             {% for field in form %}
-              <div class="mb-3">
-                <label class="form-label" for="{{ field.id_for_label }}">{{ field.label }}</label>
+              {% if field.is_hidden %}
                 {{ field }}
-                {% if field.help_text %}<div class="form-text">{{ field.help_text }}</div>{% endif %}
-                {% for error in field.errors %}<div class="text-danger small mt-1">{{ error }}</div>{% endfor %}
-              </div>
+              {% else %}
+                <div class="mb-3">
+                  <label class="form-label" for="{{ field.id_for_label }}">{{ field.label }}</label>
+                  {{ field }}
+                  {% if field.help_text %}<div class="form-text">{{ field.help_text }}</div>{% endif %}
+                  {% for error in field.errors %}<div class="text-danger small mt-1">{{ error }}</div>{% endfor %}
+                </div>
+              {% endif %}
             {% endfor %}
             <button type="submit" class="btn btn-copper w-100">Зарегистрироваться</button>
           </form>
-          <a href="{% url 'accounts:google_login' %}" class="btn btn-outline-copper w-100 mt-3">Зарегистрироваться с Google</a>
+          <a href="{% url 'accounts:google_login' %}" class="btn btn-outline-copper w-100 mt-3">
+            Зарегистрироваться с Google
+          </a>
+          {% if not google_oauth_available %}
+            <p class="form-text text-center mb-0 mt-2">Google вход пока не настроен.</p>
+          {% endif %}
         {% endif %}
       </div>
     </div>
@@ -61,4 +81,8 @@
     </div>
   </div>
 </div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="{% static 'js/otp-countdown.js' %}"></script>
 {% endblock %}

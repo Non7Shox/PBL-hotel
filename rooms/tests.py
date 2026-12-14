@@ -32,8 +32,7 @@ class RoomViewsTestCase(TestCase):
             price_per_night=120.00,
             capacity=2,
             model_3d=self.model_file,
-            x_pos=40,
-            y_pos=60,
+            room_type="deluxe",
         )
         self.room.amenities.add(self.amenity)
 
@@ -46,6 +45,62 @@ class RoomViewsTestCase(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, reverse('rooms:room_detail', kwargs={'pk': self.room.pk}))
         self.assertContains(response, self.room.title)
+        self.assertContains(response, 'data-floor-view="3d" aria-pressed="true"')
+        self.assertContains(response, 'data-floor-view="top"')
+        self.assertContains(response, 'наведите на номер')
+        self.assertNotContains(response, 'Номера на этаже')
+
+    def test_floor_scene_renders_without_uploaded_plan_image(self):
+        response = self.client.get(reverse('rooms:hotel_floors'))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertNotContains(response, '/media/floors/test-floor.png')
+        self.assertContains(response, 'data-f3d')
+        self.assertContains(response, 'f3d-type-deluxe is-free')
+        self.assertContains(response, '$120 за ночь')
+        self.assertContains(response, 'свободен сегодня')
+
+    def test_floor_scene_places_all_eight_room_types(self):
+        room_types = (
+            'economy', 'economy', 'standard', 'standard',
+            'deluxe', 'family', 'suite',
+        )
+        for index, room_type in enumerate(room_types, start=202):
+            Room.objects.create(
+                floor=self.floor,
+                room_number=str(index),
+                title=f'Номер {index}',
+                description='Номер для проверки плана этажа.',
+                price_per_night=Decimal('55.00'),
+                capacity=4 if room_type == 'family' else 2,
+                room_type=room_type,
+            )
+
+        response = self.client.get(reverse('rooms:hotel_floors'))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.content.count(b'class="f3d-room '), 8)
+        self.assertContains(response, 'data-kind="family"')
+        self.assertContains(response, 'js/floor-plan.js')
+        self.assertContains(response, 'class="floor-card"', count=8)
+        for room_type in set(room_types):
+            self.assertContains(response, f'f3d-type-{room_type}')
+
+    def test_floor_scene_grows_to_fit_more_rooms(self):
+        for index in range(202, 210):
+            Room.objects.create(
+                floor=self.floor,
+                room_number=str(index),
+                title=f'Номер {index}',
+                description='Номер для проверки плана этажа.',
+                price_per_night=Decimal('55.00'),
+                capacity=2,
+            )
+
+        response = self.client.get(reverse('rooms:hotel_floors'))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'class="f3d-room ', count=9)
 
     def test_room_detail_page(self):
         response = self.client.get(reverse('rooms:room_detail', kwargs={'pk': self.room.pk}))

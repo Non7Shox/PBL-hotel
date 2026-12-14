@@ -11,6 +11,19 @@ from .models import Booking
 class BookingForm(forms.ModelForm):
     """Форма онлайн-бронирования с проверкой дат, гостей и занятости номера."""
 
+    PAYMENT_AT_CHECKIN = 'at_checkin'
+    PAYMENT_ONLINE = 'online'
+
+    payment_timing = forms.ChoiceField(
+        choices=(
+            (PAYMENT_AT_CHECKIN, "Оплата при заселении на стойке ресепшн"),
+            (PAYMENT_ONLINE, "Онлайн-оплата (демо, без списания) — бронь подтвердится после оплаты"),
+        ),
+        initial=PAYMENT_AT_CHECKIN,
+        label="Когда оплатить?",
+        widget=forms.RadioSelect(attrs={'class': 'form-check-input'}),
+    )
+
     class Meta:
         model = Booking
         fields = (
@@ -97,7 +110,7 @@ class BookingForm(forms.ModelForm):
         if room and guests and guests > room.capacity:
             self.add_error('guests', f"Номер вмещает не более {room.capacity} гостей.")
 
-        if room and not room.is_active:
+        if room and not room.is_bookable:
             raise forms.ValidationError("Этот номер временно недоступен для бронирования.")
 
         if room and check_in and check_out and check_out > check_in:
@@ -117,6 +130,12 @@ class BookingForm(forms.ModelForm):
             booking.room = self.room
         if self.user:
             booking.user = self.user
+        if self.cleaned_data['payment_timing'] == self.PAYMENT_AT_CHECKIN:
+            booking.payment_method = Booking.PAYMENT_METHOD_DESK
+            booking.status = Booking.STATUS_CONFIRMED
+        else:
+            booking.payment_method = Booking.PAYMENT_METHOD_CARD
+            booking.status = Booking.STATUS_PENDING
         booking.total_price = booking.recalculate_total()
         if commit:
             booking.save()

@@ -48,6 +48,7 @@ class Booking(models.Model):
     PAYMENT_METHOD_CARD = 'card'
     PAYMENT_METHOD_APPLE_PAY = 'apple_pay'
     PAYMENT_METHOD_TEST_GATEWAY = 'test_gateway'
+    PAYMENT_METHOD_DESK = 'desk'
 
     PAYMENT_STATUS_CHOICES = [
         (PAYMENT_UNPAID, 'Не оплачено'),
@@ -65,10 +66,11 @@ class Booking(models.Model):
         (PAYMENT_METHOD_CARD, 'Банковская карта'),
         (PAYMENT_METHOD_APPLE_PAY, 'Apple Pay'),
         (PAYMENT_METHOD_TEST_GATEWAY, 'Тестовый шлюз'),
+        (PAYMENT_METHOD_DESK, 'Оплата на стойке'),
     ]
 
     STATUS_CHOICES = [
-        (STATUS_PENDING, 'Ожидает подтверждения'),
+        (STATUS_PENDING, 'Ожидает оплаты'),
         (STATUS_CONFIRMED, 'Подтверждено'),
         (STATUS_CHECKED_IN, 'Гость заселён'),
         (STATUS_CHECKED_OUT, 'Выезд завершён'),

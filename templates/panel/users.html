@@ -1,7 +1,7 @@
 {% extends 'panel/base.html' %}
 {% block panel %}
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
-  <h1 class="mb-0">Пользователи и роли</h1>
+  <h1 class="mb-0">{% if user.is_superuser %}Пользователи и роли{% else %}Персонал{% endif %}</h1>
   <a class="btn btn-copper btn-sm" href="{% url 'panel:user_add' %}">+ Добавить</a>
 </div>
 <div class="panel-card"><div class="table-responsive"><table class="data-table">

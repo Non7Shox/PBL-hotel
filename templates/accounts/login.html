@@ -1,4 +1,5 @@
 {% extends 'base.html' %}
+{% load static %}
 
 {% block title %}Вход для гостей — Aurelio Hotel{% endblock %}
 
@@ -37,19 +38,33 @@
           {% csrf_token %}
           <input type="hidden" name="purpose" value="login">
           <label class="form-label" for="otp-identifier">E-mail или подтверждённый телефон</label>
-          <input id="otp-identifier" class="form-control mb-2" name="identifier" autocomplete="username" required>
-          <button type="submit" class="btn btn-outline-copper w-100">Отправить код</button>
+          <input id="otp-identifier" class="form-control mb-2" name="identifier" value="{{ otp_identifier }}" autocomplete="username" required>
+        <button
+          type="submit"
+          class="btn btn-outline-copper w-100"
+          data-otp-resend
+          data-resend-seconds="{{ otp_resend_seconds }}"
+          data-resend-identifier="{{ otp_identifier }}"
+          data-ready-label="{% if otp_identifier %}Отправить код повторно{% else %}Отправить код{% endif %}"
+          {% if otp_resend_seconds %}disabled{% endif %}>
+          <span data-resend-label>{% if otp_resend_seconds %}Повторная отправка через {{ otp_resend_seconds }} с{% elif otp_identifier %}Отправить код повторно{% else %}Отправить код{% endif %}</span>
+          </button>
         </form>
+        {% if otp_identifier %}
         <form method="post" action="{% url 'accounts:otp_verify' %}">
           {% csrf_token %}
           <input type="hidden" name="purpose" value="login">
-          <label class="form-label" for="otp-login-identifier">E-mail или телефон</label>
-          <input id="otp-login-identifier" class="form-control mb-2" name="identifier" required>
+          <input type="hidden" name="identifier" value="{{ otp_identifier }}">
+          <p class="small text-muted">Введите код, отправленный на {{ otp_identifier }}.</p>
           <label class="form-label" for="otp-login-code">Код из сообщения</label>
-          <input id="otp-login-code" class="form-control mb-3" name="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required>
+          <input id="otp-login-code" class="form-control mb-3" name="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" required>
           <button type="submit" class="btn btn-copper w-100">Войти по коду</button>
         </form>
+        {% endif %}
         <a href="{% url 'accounts:google_login' %}" class="btn btn-outline-copper w-100 mt-3">Продолжить с Google</a>
+        {% if not google_oauth_available %}
+        <p class="form-text text-center mb-0 mt-2">Google вход пока не настроен.</p>
+        {% endif %}
       </div>
     </div>
     <div class="col-lg-4">
@@ -62,4 +77,8 @@
     </div>
   </div>
 </div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="{% static 'js/otp-countdown.js' %}"></script>
 {% endblock %}

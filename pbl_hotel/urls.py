@@ -6,7 +6,8 @@ from django.conf.urls.static import static
 from bookings.views import apple_pay_domain_association
 
 urlpatterns = [
-    path('admin/', admin.site.urls),
+    path('django-admin/', admin.site.urls),
+    path('admin/', include('staff.panel_urls')),
     path(
         '.well-known/apple-developer-merchantid-domain-association',
         apple_pay_domain_association,
@@ -14,7 +15,7 @@ urlpatterns = [
     ),
     path('accounts/', include('accounts.urls')),
     path('bookings/', include('bookings.urls')),
-    path('panel/', include('staff.panel_urls')),
+    path('panel/', include('staff.panel_urls', namespace='legacy_panel')),
     path('staff/', include('staff.urls')),
     path('privacy/', TemplateView.as_view(template_name='pages/privacy.html'), name='privacy'),
     path('terms/', TemplateView.as_view(template_name='pages/terms.html'), name='terms'),

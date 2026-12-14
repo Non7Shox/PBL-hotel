@@ -66,10 +66,37 @@ class AdminPanelTests(TestCase):
 
     def test_only_superuser_manages_users(self):
         self.client.force_login(self.user_with_role('manager'))
-        self.assertEqual(self.client.get(reverse('panel:users')).status_code, 403)
+        self.assertEqual(self.client.get(reverse('panel:users')).status_code, 200)
         self.assertEqual(self.client.post(reverse('panel:user_edit', args=[self.guest.pk]),
                                           {'role': 'manager', 'is_active': 'on'}).status_code, 403)
         self.assertFalse(StaffProfile.objects.filter(user=self.guest).exists())
+
+    def test_manager_can_create_front_desk_and_housekeeping_staff(self):
+        self.client.force_login(self.user_with_role('manager'))
+        response = self.client.post(reverse('panel:user_add'), {
+            'username': 'cleaner',
+            'first_name': 'Clean',
+            'last_name': 'Staff',
+            'email': 'cleaner@example.com',
+            'password1': 'Safe-password-472!',
+            'password2': 'Safe-password-472!',
+            'role': 'housekeeping',
+        })
+
+        self.assertRedirects(response, reverse('panel:users'))
+        self.assertEqual(User.objects.get(username='cleaner').staff_profile.role, 'housekeeping')
+
+        response = self.client.post(reverse('panel:user_add'), {
+            'username': 'another_manager',
+            'first_name': 'Another',
+            'last_name': 'Manager',
+            'email': 'manager2@example.com',
+            'password1': 'Safe-password-472!',
+            'password2': 'Safe-password-472!',
+            'role': 'manager',
+        })
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(User.objects.filter(username='another_manager').exists())
 
     def test_superuser_creates_user_and_changes_role(self):
         self.client.force_login(self.boss)
@@ -87,7 +114,7 @@ class AdminPanelTests(TestCase):
         self.assertTrue(Amenity.objects.filter(name='Spa').exists())
         self.client.post(reverse('panel:add', args=['rooms']), {
             'title': 'Bad', 'description': '-', 'price_per_night': -1, 'capacity': 0,
-            'housekeeping': 'clean', 'x_pos': 500, 'y_pos': 1})
+            'housekeeping': 'clean', 'room_type': 'standard'})
         self.assertFalse(Room.objects.filter(title='Bad').exists())
 
     def test_delete_is_safe(self):

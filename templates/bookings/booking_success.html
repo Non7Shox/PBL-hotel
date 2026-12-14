@@ -1,10 +1,18 @@
 {% extends 'base.html' %}
-{% block title %}Бронь {{ booking.code }} принята — Aurelio Hotel{% endblock %}
+{% block title %}Бронь {{ booking.code }} — Aurelio Hotel{% endblock %}
 
 {% block content %}
 <section class="page-band">
   <div class="container">
-    <span class="hero-eyebrow">Заявка принята</span>
+    <span class="hero-eyebrow">
+      {% if booking.status == 'confirmed' %}
+        Бронь подтверждена
+      {% elif booking.status == 'cancelled' %}
+        Бронь отменена
+      {% else %}
+        Ожидает оплаты
+      {% endif %}
+    </span>
     <h1 class="mt-3">Код брони: {{ booking.code }}</h1>
     <p>Сохраните код — по нему можно найти бронь без входа в аккаунт.</p>
   </div>
@@ -36,12 +44,18 @@
       <div class="panel-card mb-4">
         {% if booking.is_paid %}
           <div class="panel-title">Оплата завершена</div>
-          <p class="small mb-1">Оплата подтверждена в учебном режиме через {{ booking.get_payment_method_display }}.</p>
-          <p class="small mb-0">Sandbox ID: {{ booking.payment_id }}</p>
+          {% if booking.payment_method == 'desk' %}
+            <p class="small mb-0">Оплата принята на стойке ресепшн.</p>
+          {% else %}
+            <p class="small mb-1">Оплата подтверждена в учебном режиме через {{ booking.get_payment_method_display }}.</p>
+            <p class="small mb-0">Sandbox ID: {{ booking.payment_id }}</p>
+          {% endif %}
         {% else %}
           <div class="panel-title">Статус оплаты: {{ booking.get_payment_status_display }}</div>
           {% if booking.payment_method %}<p class="small">Способ оплаты: {{ booking.get_payment_method_display }}</p>{% endif %}
-          {% if booking.status != 'cancelled' %}
+          {% if booking.payment_method == 'desk' and booking.status != 'cancelled' %}
+            <p class="small text-muted mb-0">Оплатите при заселении на стойке ресепшн. Бронь уже подтверждена.</p>
+          {% elif booking.status != 'cancelled' %}
             <p class="small text-muted">Вы можете открыть защищённый шаг оплаты.</p>
             <a href="{% url 'bookings:booking_payment' booking.code %}" class="btn btn-copper w-100">Перейти к оплате</a>
           {% endif %}
@@ -50,7 +64,14 @@
       <div class="panel-card mb-4">
         <div class="panel-title">Что дальше</div>
         <ol class="ps-3 small mb-0 d-flex flex-column gap-2">
-          <li>Администратор проверит заявку — письмо придёт на {{ booking.guest_email }}.</li>
+          {% if booking.status == 'confirmed' %}
+            <li>Бронь подтверждена. Подробности отправлены на {{ booking.guest_email }}.</li>
+            {% if not booking.is_paid and booking.payment_method == 'desk' %}
+              <li>Оплатите проживание при заселении на стойке ресепшн.</li>
+            {% endif %}
+          {% else %}
+            <li>Завершите онлайн-оплату — бронь подтвердится автоматически после успешного платежа.</li>
+          {% endif %}
           <li>При заселении назовите код <strong>{{ booking.code }}</strong> или покажите письмо.</li>
           <li>Отмена бесплатна не позднее чем за 24 часа до заезда.</li>
         </ol>

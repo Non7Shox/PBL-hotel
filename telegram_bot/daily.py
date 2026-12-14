@@ -35,7 +35,7 @@ def build_digest(day):
             return [f"  {empty}"]
         return [
             f"  {escape(b.code)} · {escape(b.room.title)} · {escape(b.guest_name)}"
-            + (" · <i>не подтверждена</i>" if b.status == Booking.STATUS_PENDING else "")
+            + (" · <i>ожидает оплаты</i>" if b.status == Booking.STATUS_PENDING else "")
             for b in items
         ]
 

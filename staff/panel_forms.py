@@ -24,9 +24,9 @@ class RoomForm(StyledMixin, forms.ModelForm):
     class Meta:
         model = Room
         fields = (
-            'room_number', 'title', 'floor', 'price_per_night', 'capacity', 'housekeeping',
-            'is_active', 'description', 'amenities', 'image', 'model_3d',
-            'model_camera_orbit', 'homebyme_embed_url', 'x_pos', 'y_pos',
+            'room_number', 'title', 'room_type', 'floor', 'price_per_night', 'capacity',
+            'housekeeping', 'is_active', 'description', 'amenities', 'image', 'model_3d',
+            'model_camera_orbit', 'homebyme_embed_url',
         )
         widgets = {
             'amenities': forms.CheckboxSelectMultiple,
@@ -36,12 +36,9 @@ class RoomForm(StyledMixin, forms.ModelForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields['model_3d'].validators.append(FileExtensionValidator(['glb']))
-        for name, low, high in (('price_per_night', 0, None), ('capacity', 1, None),
-                                ('x_pos', 0, 100), ('y_pos', 0, 100)):
+        for name, low in (('price_per_night', 0), ('capacity', 1)):
             self.fields[name].min_value = low
             self.fields[name].widget.attrs['min'] = low
-            if high is not None:
-                self.fields[name].widget.attrs['max'] = high
 
     def clean(self):
         data = super().clean()
@@ -49,16 +46,13 @@ class RoomForm(StyledMixin, forms.ModelForm):
             self.add_error('price_per_night', "Цена не может быть отрицательной.")
         if data.get('capacity') is not None and data['capacity'] < 1:
             self.add_error('capacity', "Минимум один гость.")
-        for name in ('x_pos', 'y_pos'):
-            if data.get(name) is not None and not 0 <= data[name] <= 100:
-                self.add_error(name, "Значение от 0 до 100.")
         return data
 
 
 class FloorForm(StyledMixin, forms.ModelForm):
     class Meta:
         model = Floor
-        fields = ('number', 'title', 'plan_image')
+        fields = ('number', 'title')
 
 
 class AmenityForm(StyledMixin, forms.ModelForm):

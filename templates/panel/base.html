@@ -47,7 +47,7 @@
       <a href="{% url 'panel:list' 'rates' %}" class="{% if section == 'rates' %}active{% endif %}"><i class="ph ph-tag"></i>Сезонные цены</a>
       <div class="side-label">Гости и доступ</div>
       <a href="{% url 'panel:reviews' %}" class="{% if section == 'reviews' %}active{% endif %}"><i class="ph ph-star"></i>Отзывы</a>
-      {% if user.is_superuser %}<a href="{% url 'panel:users' %}" class="{% if section == 'users' %}active{% endif %}"><i class="ph ph-users"></i>Пользователи</a>{% endif %}
+      {% if user.is_superuser or staff_profile and staff_profile.is_manager %}<a href="{% url 'panel:users' %}" class="{% if section == 'users' %}active{% endif %}"><i class="ph ph-users"></i>{% if user.is_superuser %}Пользователи и роли{% else %}Персонал{% endif %}</a>{% endif %}
       <div class="side-label">Инструменты</div>
       <a href="{% url 'staff:grid' %}" class="{% if section == 'grid' %}active{% endif %}"><i class="ph ph-grid-four"></i>Шахматка</a>
       <a href="{% url 'staff:analytics' %}" class="{% if section == 'analytics' %}active{% endif %}"><i class="ph ph-chart-bar"></i>Аналитика</a>

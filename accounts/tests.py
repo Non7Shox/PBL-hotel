@@ -10,6 +10,7 @@ from django.test import Client, TestCase
 from django.urls import reverse
 from django.utils import timezone
 from accounts import views as account_views
+from accounts.forms import SignUpForm
 from bookings.models import Booking
 from rooms.models import Floor, Room
 from staff.models import StaffProfile
@@ -50,9 +51,20 @@ class AccountsAuthTests(TestCase):
         response = self.client.get(reverse('accounts:login'))
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "Вход для гостей")
+        self.assertContains(response, "E-mail")
         self.assertNotContains(response, reverse('accounts:staff_login'))
         self.assertNotContains(response, "Служебный вход")
         self.assertNotContains(response, "Панель персонала")
+
+    def test_guest_signup_hides_username_and_requires_email_and_phone(self):
+        response = self.client.get(reverse('accounts:signup'))
+        form = SignUpForm()
+
+        self.assertEqual(response.status_code, 200)
+        self.assertNotContains(response, ">Логин</label>")
+        self.assertTrue(form.fields['username'].widget.is_hidden)
+        self.assertTrue(form.fields['email'].required)
+        self.assertTrue(form.fields['phone'].required)
 
     def test_staff_profile_page_has_no_staff_portal_links(self):
         self.client.force_login(self.staff_user)
@@ -72,6 +84,15 @@ class AccountsAuthTests(TestCase):
             'username': 'guest1',
             'password': 'guestpassword123'
         }, follow=False)
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response.url, reverse('bookings:my_bookings'))
+
+    def test_guest_can_log_in_with_email_and_password(self):
+        response = self.client.post(reverse('accounts:login'), {
+            'username': self.guest_user.email,
+            'password': 'guestpassword123',
+        }, follow=False)
+
         self.assertEqual(response.status_code, 302)
         self.assertEqual(response.url, reverse('bookings:my_bookings'))
 
@@ -111,6 +132,24 @@ class AccountsAuthTests(TestCase):
         self.assertEqual(response.status_code, 302)
         self.assertEqual(response.url, reverse('staff:dashboard'))
 
+    def test_housekeeping_login_opens_cleaning_queue(self):
+        cleaner = User.objects.create_user(
+            username='cleaner1',
+            password='cleanerpassword123',
+        )
+        StaffProfile.objects.create(user=cleaner, role='housekeeping')
+
+        response = self.client.post(reverse('accounts:staff_login'), {
+            'username': 'cleaner1',
+            'password': 'cleanerpassword123',
+        }, follow=False)
+
+        self.assertRedirects(
+            response,
+            reverse('staff:rooms_board'),
+            fetch_redirect_response=False,
+        )
+
     def test_email_otp_login_verifies_email_and_signs_user_in(self):
         profile = UserProfile.objects.create(user=self.guest_user)
         OTPChallenge.objects.create(
@@ -134,6 +173,26 @@ class AccountsAuthTests(TestCase):
         self.assertTrue(profile.email_verified)
         self.assertEqual(int(self.client.session['_auth_user_id']), self.guest_user.pk)
 
+    def test_sending_login_code_keeps_identifier_for_single_code_form(self):
+        with self.settings(EMAIL_BACKEND='django.core.mail.backends.locmem.EmailBackend'):
+            response = self.client.post(reverse('accounts:otp_send'), {
+                'purpose': 'login',
+                'identifier': self.guest_user.email,
+            })
+
+        self.assertRedirects(response, reverse('accounts:login'))
+        self.assertEqual(
+            self.client.session['otp_login_identifier'],
+            self.guest_user.email,
+        )
+        response = self.client.get(reverse('accounts:login'))
+        self.assertContains(response, f'код, отправленный на {self.guest_user.email}')
+        self.assertContains(response, 'otp-login-code')
+        self.assertNotContains(response, 'otp-login-identifier')
+        self.assertContains(response, 'Повторная отправка через')
+        self.assertContains(response, 'data-otp-resend')
+        self.assertContains(response, 'js/otp-countdown.js')
+
     def test_otp_wrong_attempt_is_counted_and_code_is_one_time(self):
         challenge = OTPChallenge.objects.create(
             identifier='guest@example.com',
@@ -155,7 +214,6 @@ class AccountsAuthTests(TestCase):
     def test_registration_requires_email_otp_confirmation(self):
         with self.settings(EMAIL_BACKEND='django.core.mail.backends.locmem.EmailBackend'):
             response = self.client.post(reverse('accounts:signup'), {
-                'username': 'newguest',
                 'first_name': 'New',
                 'last_name': 'Guest',
                 'email': 'newguest@example.com',
@@ -164,8 +222,12 @@ class AccountsAuthTests(TestCase):
                 'password2': 'Safe-password-456',
             })
         self.assertRedirects(response, reverse('accounts:signup'))
-        user = User.objects.get(username='newguest')
+        user = User.objects.get(email='newguest@example.com')
         self.assertFalse(user.is_active)
+        self.assertEqual(mail.outbox[-1].to, [user.email])
+        signup_page = self.client.get(reverse('accounts:signup'))
+        self.assertContains(signup_page, 'Повторная отправка через')
+        self.assertContains(signup_page, 'data-otp-resend')
         code = re.findall(r'\b\d{6}\b', mail.outbox[-1].body)[0]
 
         response = self.client.post(reverse('accounts:otp_verify'), {

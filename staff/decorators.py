@@ -47,10 +47,19 @@ def role_required(*roles):
         @staff_required
         def _wrapped(request, *args, **kwargs):
             profile = getattr(request, 'staff_profile', None)
-            if profile is None or profile.role in roles:
+            is_admin = (
+                request.user.is_superuser
+                or (profile is None and request.user.is_staff)
+                or (profile and profile.role in (StaffProfile.ROLE_MANAGER, 'admin'))
+            )
+            if is_admin or (profile and profile.role in roles):
                 return view_func(request, *args, **kwargs)
             messages.error(request, "У вашей роли нет прав на это действие.")
-            return redirect('staff:dashboard')
+            return redirect(
+                'staff:rooms_board'
+                if profile and profile.role == StaffProfile.ROLE_HOUSEKEEPING
+                else 'staff:dashboard'
+            )
 
         return _wrapped
 
@@ -61,7 +70,10 @@ def is_hotel_admin(user):
     """Администратор отеля / суперпользователь."""
     if not user.is_authenticated:
         return False
-    if user.is_superuser:
-        return True
     profile = get_staff_profile(user)
-    return bool(profile and getattr(profile, 'role', None) == 'admin')
+    if profile is None:
+        return user.is_staff or user.is_superuser
+    return bool(
+        profile
+        and getattr(profile, 'role', None) in (StaffProfile.ROLE_MANAGER, 'admin')
+    )

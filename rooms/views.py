@@ -30,7 +30,10 @@ def _busy_room_ids(check_in, check_out):
 def room_list(request):
     today = timezone.localdate()
     rooms = (
-        Room.objects.filter(is_active=True)
+        Room.objects.filter(
+            is_active=True,
+            housekeeping__in=Room.BOOKABLE_HOUSEKEEPING_STATUSES,
+        )
         .select_related('floor')
         .annotate(
             avg_rating=Avg('reviews__rating', filter=Q(reviews__is_published=True)),
@@ -44,7 +47,13 @@ def room_list(request):
         'total_floors': Floor.objects.count(),
         'min_price': Room.objects.aggregate(Min('price_per_night'))['price_per_night__min'] or 0,
         'featured_rooms': featured,
-        'free_today_count': max(Room.objects.filter(is_active=True).count() - len(busy_today), 0),
+        'free_today_count': max(
+            Room.objects.filter(
+                is_active=True,
+                housekeeping__in=Room.BOOKABLE_HOUSEKEEPING_STATUSES,
+            ).exclude(pk__in=busy_today).count(),
+            0,
+        ),
         'avg_rating': Review.objects.filter(is_published=True).aggregate(value=Avg('rating'))['value'],
         'reviews_count': Review.objects.filter(is_published=True).count(),
         'latest_reviews': Review.objects.filter(is_published=True).select_related('user', 'room')[:3],
@@ -79,7 +88,11 @@ def room_search(request):
         busy_ids = _busy_room_ids(check_in, check_out)
 
         rooms = (
-            Room.objects.filter(is_active=True, capacity__gte=guests)
+            Room.objects.filter(
+                is_active=True,
+                capacity__gte=guests,
+                housekeeping__in=Room.BOOKABLE_HOUSEKEEPING_STATUSES,
+            )
             .select_related('floor')
             .annotate(
                 avg_rating=Avg('reviews__rating', filter=Q(reviews__is_published=True)),
@@ -113,10 +126,23 @@ def room_search(request):
 # 2. Интерактивная схема этажей: видно, какие номера свободны сегодня
 def hotel_floors(request):
     today = timezone.localdate()
-    floors = Floor.objects.prefetch_related('rooms').all()
+    floors = list(Floor.objects.prefetch_related('rooms').all())
+    busy_room_ids = _busy_room_ids(today, today + timedelta(days=1))
+    for floor in floors:
+        rooms = list(floor.rooms.all())
+        for room in rooms:
+            if room.pk in busy_room_ids:
+                room.status, room.status_label = 'busy', 'занят сегодня'
+            elif room.is_bookable:
+                room.status, room.status_label = 'free', 'свободен сегодня'
+            else:
+                room.status, room.status_label = 'unavailable', 'временно недоступен'
+        floor.room_list = rooms
+        floor.rooms_total = len(rooms)
+        floor.rooms_available_today = sum(room.status == 'free' for room in rooms)
     context = {
         'floors': floors,
-        'busy_room_ids': _busy_room_ids(today, today + timedelta(days=1)),
+        'busy_room_ids': busy_room_ids,
         'today': today,
     }
     return render(request, 'rooms/hotel_floors.html', context)
@@ -189,8 +215,11 @@ def matchmaker(request):
         data = form.cleaned_data
         check_in, check_out = data['check_in'], data['check_out']
         rooms = list(
-            Room.objects.filter(is_active=True, capacity__gte=data['guests'])
-            .exclude(housekeeping='out_of_service')
+            Room.objects.filter(
+                is_active=True,
+                capacity__gte=data['guests'],
+                housekeeping__in=Room.BOOKABLE_HOUSEKEEPING_STATUSES,
+            )
             .exclude(pk__in=_busy_room_ids(check_in, check_out))
             .prefetch_related('amenities')
         )

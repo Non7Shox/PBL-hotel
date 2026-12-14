@@ -23,7 +23,7 @@ from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from rooms.models import Room
-from staff.decorators import is_staff_member
+from staff.decorators import is_staff_member, role_required
 
 from telegram_bot.guest import telegram_link
 from telegram_bot import conf as tg_conf
@@ -107,8 +107,8 @@ def booking_create(request, pk):
     """Онлайн-бронирование выбранного номера."""
     room = get_object_or_404(Room.objects.select_related('floor'), pk=pk)
 
-    if not room.is_active:
-        messages.error(request, "Этот номер временно снят с продажи.")
+    if not room.is_bookable:
+        messages.error(request, "Этот номер временно недоступен для бронирования.")
         return redirect('rooms:room_detail', pk=room.pk)
 
     initial = {'guests': 2 if room.capacity >= 2 else 1}
@@ -132,7 +132,10 @@ def booking_create(request, pk):
         booking = form.save()
         _remember_booking(request, booking)
         notify.booking_created(booking)
-        messages.success(request, f"Заявка принята. Код брони: {booking.code}.")
+        if booking.status == Booking.STATUS_CONFIRMED:
+            messages.success(request, f"Бронь подтверждена. Код брони: {booking.code}.")
+            return redirect('bookings:booking_success', code=booking.code)
+        messages.success(request, f"Завершите оплату, чтобы подтвердить бронь {booking.code}.")
         return redirect('bookings:booking_payment', code=booking.code)
 
     context = {
@@ -182,6 +185,11 @@ def booking_payment(request, code):
         'currency': CURRENCY,
         'payment_simulation_enabled': (
             settings.PAYMENT_GATEWAY == 'simulation'
+            and settings.PAYMENT_SIMULATION_ENABLED
+        ),
+        'local_payment_demo_enabled': (
+            settings.DEBUG
+            and settings.PAYMENT_GATEWAY == 'simulation'
             and settings.PAYMENT_SIMULATION_ENABLED
         ),
         'selected_payment_method': (
@@ -237,6 +245,7 @@ def booking_pass_qr(request, code):
 @require_POST
 def payment_process(request, code):
     with transaction.atomic():
+        booking_confirmed = False
         booking = (
             Booking.objects.select_for_update()
             .select_related('room', 'room__floor', 'user')
@@ -246,9 +255,17 @@ def payment_process(request, code):
         if booking is None or not _can_view(request, booking):
             messages.warning(request, "Бронь не найдена.")
             return redirect('bookings:booking_lookup')
+        local_demo_submission = (
+            settings.DEBUG
+            and settings.PAYMENT_GATEWAY == 'simulation'
+            and settings.PAYMENT_SIMULATION_ENABLED
+            and request.POST.get('payment_method') == Booking.PAYMENT_METHOD_TEST_GATEWAY
+            and request.POST.get('action') in ('success', 'fail', 'cancel')
+        )
         if (
             not _is_mobile_request(request)
             and booking.code not in request.session.get('qr_payment_codes', [])
+            and not local_demo_submission
         ):
             messages.error(request, "Откройте QR-код на телефоне, чтобы продолжить оплату.")
             return redirect('bookings:booking_payment', code=booking.code)
@@ -291,7 +308,7 @@ def payment_process(request, code):
             Booking.PAYMENT_METHOD_PAYME: 'PAYME',
             Booking.PAYMENT_METHOD_UZUM: 'UZUM',
             Booking.PAYMENT_METHOD_CARD: 'CARD',
-            Booking.PAYMENT_METHOD_APPLE_PAY: 'APPLEPAY',
+            Booking.PAYMENT_METHOD_APPLE_PAY: 'APPLE',
             Booking.PAYMENT_METHOD_TEST_GATEWAY: 'GATEWAY',
         }.get(payment_method, 'GATEWAY')
             booking.payment_id = f'SANDBOX-{method_code}-{secrets.token_urlsafe(8)}'
@@ -312,6 +329,9 @@ def payment_process(request, code):
                     return redirect('bookings:booking_payment', code=booking.code)
             booking.payment_status = Booking.PAYMENT_PAID
             booking.is_paid = True
+            if booking.status == Booking.STATUS_PENDING:
+                booking.status = Booking.STATUS_CONFIRMED
+                booking_confirmed = True
             messages.success(request, "Оплата прошла успешно.")
         elif action == 'fail':
             booking.payment_status = Booking.PAYMENT_FAILED
@@ -324,8 +344,10 @@ def payment_process(request, code):
             return redirect('bookings:booking_payment', code=booking.code)
         booking.save(update_fields=(
             'payment_status', 'payment_method', 'payment_amount',
-            'is_paid', 'payment_id', 'updated_at',
+            'is_paid', 'payment_id', 'status', 'status_changed_at', 'updated_at',
         ))
+        if booking_confirmed:
+            transaction.on_commit(lambda: notify.status_changed(booking))
         return redirect('bookings:booking_success', code=booking.code)
 
 
@@ -459,7 +481,7 @@ def availability_api(request):
     nights = (check_out - check_in).days
     payload['nights'] = nights
     payload['total'] = round(float(room.get_price_for_dates(check_in, check_out)), 2)
-    payload['available'] = Booking.is_room_free(room, check_in, check_out)
+    payload['available'] = room.is_bookable and Booking.is_room_free(room, check_in, check_out)
     payload['message'] = (
         "Номер свободен на выбранные даты."
         if payload['available']
@@ -553,23 +575,31 @@ def booking_extend(request, code):
 
     messages.success(request, f"Проживание продлено до {new_check_out:%d.%m.%Y}. Новый итог: {CURRENCY}{booking.grand_total}.")
     return redirect('bookings:booking_detail', code=booking.code)
+@role_required('manager', 'receptionist')
 @require_POST
 def booking_pay_desk(request, code):
-    """Оплата через стойку ресепшн — доступна только после заселения (checked_in)."""
-    booking = _get_booking_or_none(request, code)
-    if not booking:
-        raise Http404("Бронирование не найдено.")
+    """Фиксация подтверждённой оплаты на стойке сотрудником ресепшна."""
+    with transaction.atomic():
+        booking = get_object_or_404(
+            Booking.objects.select_for_update().select_related('room'),
+            code=(code or '').strip().upper(),
+        )
+        if booking.status != Booking.STATUS_CHECKED_IN:
+            messages.error(request, "Оплату на стойке можно зафиксировать после заселения гостя.")
+            return redirect('bookings:booking_detail', code=booking.code)
+        if booking.is_paid:
+            messages.info(request, "Эта бронь уже отмечена как оплаченная.")
+            return redirect('bookings:booking_detail', code=booking.code)
 
-    if booking.status != Booking.STATUS_CHECKED_IN:
-        messages.error(request, "Оплата через стойку ресепшн доступна только после заселения гостя.")
-        return redirect('bookings:booking_detail', code=booking.code)
-
-    booking.is_paid = True
-    booking.payment_status = Booking.PAYMENT_PAID
-    booking.payment_method = 'desk'
-    booking.payment_amount = booking.grand_total
-    booking.payment_id = booking.payment_id or f"DESK-{booking.code}"
-    booking.save(update_fields=['is_paid', 'payment_status', 'payment_method', 'payment_amount', 'payment_id', 'updated_at'])
+        booking.is_paid = True
+        booking.payment_status = Booking.PAYMENT_PAID
+        booking.payment_method = Booking.PAYMENT_METHOD_DESK
+        booking.payment_amount = booking.grand_total
+        booking.payment_id = f"DESK-{booking.code}"
+        booking.save(update_fields=(
+            'is_paid', 'payment_status', 'payment_method',
+            'payment_amount', 'payment_id', 'updated_at',
+        ))
 
     messages.success(request, f"Оплата через стойку ресепшн проведена ({CURRENCY}{booking.grand_total}).")
     return redirect('bookings:booking_detail', code=booking.code)

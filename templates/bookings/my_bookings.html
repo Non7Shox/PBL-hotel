@@ -22,7 +22,9 @@
     <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
       <div class="panel-title mb-0">Активные и предстоящие</div>
       <div class="d-flex gap-2">
-        <a href="{% url 'rooms:hotel_floors' %}" class="btn btn-copper btn-sm">Забронировать ещё</a>
+        {% if active_bookings or history_bookings %}
+          <a href="{% url 'rooms:hotel_floors' %}" class="btn btn-copper btn-sm">Забронировать ещё</a>
+        {% endif %}
         <form method="post" action="{% url 'accounts:logout' %}">{% csrf_token %}<button class="btn btn-outline-copper btn-sm">Выйти</button></form>
       </div>
     </div>

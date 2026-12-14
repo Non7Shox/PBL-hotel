@@ -60,6 +60,18 @@
               {% for error in form.guest_phone.errors %}<div class="text-danger small mt-1">{{ error }}</div>{% endfor %}
             </div>
             <div class="col-12">
+              <fieldset>
+                <legend class="form-label">{{ form.payment_timing.label }}</legend>
+                {% for radio in form.payment_timing %}
+                  <div class="form-check mb-2">
+                    {{ radio.tag }}
+                    <label class="form-check-label" for="{{ radio.id_for_label }}">{{ radio.choice_label }}</label>
+                  </div>
+                {% endfor %}
+                {% for error in form.payment_timing.errors %}<div class="text-danger small mt-1">{{ error }}</div>{% endfor %}
+              </fieldset>
+            </div>
+            <div class="col-12">
               <label class="form-label" for="{{ form.special_requests.id_for_label }}">{{ form.special_requests.label }}</label>
               {{ form.special_requests }}
             </div>
@@ -70,7 +82,7 @@
             <a href="{% url 'rooms:room_detail' room.pk %}" class="btn btn-outline-copper px-4">Назад к номеру</a>
           </div>
           <p class="small text-muted mt-3 mb-0">
-            <i class="ph ph-shield-check me-1"></i>Оплата при заселении. Отмена без штрафа — не позднее чем за 24 часа до заезда.
+            <i class="ph ph-shield-check me-1"></i>Выберите удобный способ оплаты. При онлайн-оплате бронь подтвердится автоматически после успешного платежа. Отмена без штрафа — не позднее чем за 24 часа до заезда.
           </p>
         </form>
       </div>

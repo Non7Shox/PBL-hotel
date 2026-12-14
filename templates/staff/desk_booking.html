@@ -1,17 +1,14 @@
-{% extends 'base.html' %}
+{% extends 'panel/base.html' %}
 
 {% block title %}Бронь на стойке — Aurelio Hotel{% endblock %}
 
-{% block content %}
-<section class="page-band">
-  <div class="container">
-    <span class="hero-eyebrow">Стойка регистрации</span>
-    <h1 class="mt-3">Ручное бронирование</h1>
-    <p>Для звонков и гостей без интернета. Проверка занятости — та же, что на сайте.</p>
-  </div>
-</section>
+{% block panel %}
+<header class="mb-4">
+  <span class="hero-eyebrow">Стойка регистрации</span>
+  <h1 class="mt-3">Ручное бронирование</h1>
+  <p>Для звонков и гостей без интернета. Проверка занятости — та же, что на сайте.</p>
+</header>
 
-<div class="container pb-5">
   <div class="row g-4">
     <div class="col-lg-7">
       <div class="panel-card">
@@ -47,5 +44,4 @@
       </div>
     </div>
   </div>
-</div>
 {% endblock %}

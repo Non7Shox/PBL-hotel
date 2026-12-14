@@ -53,6 +53,8 @@ class BookingViewsTestCase(TestCase):
         response = self.client.get(reverse('bookings:booking_create', kwargs={'pk': self.room.pk}))
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, self.room.title)
+        self.assertContains(response, 'Оплата при заселении на стойке ресепшн')
+        self.assertContains(response, 'Онлайн-оплата (демо, без списания)')
 
     def test_booking_detail_page(self):
         session = self.client.session
@@ -209,6 +211,7 @@ class BookingFlowTests(BookingTestMixin, TestCase):
             'guest_name': "Тестовый Гость",
             'guest_email': "guest@example.com",
             'guest_phone': "+998901234567",
+            'payment_timing': 'at_checkin',
         }
         data.update(overrides)
         return self.client.post(
@@ -219,18 +222,25 @@ class BookingFlowTests(BookingTestMixin, TestCase):
         response = self.post_booking()
         booking = Booking.objects.get()
         self.assertRedirects(
-            response, reverse('bookings:booking_payment', kwargs={'code': booking.code})
+            response, reverse('bookings:booking_success', kwargs={'code': booking.code})
         )
-        self.assertEqual(booking.status, Booking.STATUS_PENDING)
+        self.assertEqual(booking.status, Booking.STATUS_CONFIRMED)
+        self.assertEqual(booking.payment_method, Booking.PAYMENT_METHOD_DESK)
+        self.assertFalse(booking.is_paid)
         self.assertEqual(booking.total_price, Decimal('200.00'))
+        success = self.client.get(response.url)
+        self.assertContains(success, 'Бронь подтверждена')
+        self.assertContains(success, 'Оплатите при заселении на стойке ресепшн')
+        self.assertNotContains(success, 'Перейти к оплате')
 
     def test_booking_payment_step_is_available_to_the_booking_owner(self):
-        response = self.post_booking()
+        response = self.post_booking(payment_timing='online')
         booking = Booking.objects.get()
         self.assertRedirects(
             response,
             reverse('bookings:booking_payment', kwargs={'code': booking.code}),
         )
+        self.assertEqual(booking.status, Booking.STATUS_PENDING)
         response = self.client.get(
             reverse('bookings:booking_payment', kwargs={'code': booking.code})
         )
@@ -250,6 +260,41 @@ class BookingFlowTests(BookingTestMixin, TestCase):
         response = self.client.get(reverse('bookings:booking_detail', kwargs={'code': booking.code}))
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, booking.code)
+        self.assertNotContains(response, 'Оплатить онлайн')
+
+    def test_guest_cannot_mark_reception_payment_as_paid(self):
+        booking = self.make_booking(status=Booking.STATUS_CHECKED_IN)
+        session = self.client.session
+        session['booking_codes'] = [booking.code]
+        session.save()
+
+        self.client.post(reverse('bookings:booking_pay_desk', kwargs={'code': booking.code}))
+
+        booking.refresh_from_db()
+        self.assertFalse(booking.is_paid)
+        self.assertEqual(booking.payment_status, Booking.PAYMENT_UNPAID)
+
+    def test_receptionist_can_record_confirmed_desk_payment(self):
+        from staff.models import StaffProfile
+
+        booking = self.make_booking(status=Booking.STATUS_CHECKED_IN)
+        receptionist = get_user_model().objects.create_user(
+            username='frontdesk',
+            password='test-password-123',
+        )
+        StaffProfile.objects.create(user=receptionist, role='receptionist')
+        self.client.force_login(receptionist)
+
+        response = self.client.post(
+            reverse('bookings:booking_pay_desk', kwargs={'code': booking.code}),
+        )
+
+        booking.refresh_from_db()
+        self.assertEqual(response.status_code, 302)
+        self.assertTrue(booking.is_paid)
+        self.assertEqual(booking.payment_status, Booking.PAYMENT_PAID)
+        self.assertEqual(booking.payment_method, Booking.PAYMENT_METHOD_DESK)
+        self.assertEqual(booking.payment_amount, booking.grand_total)
 
     def test_stranger_cannot_open_someone_elses_booking(self):
         booking = self.make_booking()
@@ -267,6 +312,15 @@ class BookingFlowTests(BookingTestMixin, TestCase):
         self.room.is_active = False
         self.room.save()
         response = self.post_booking()
+        self.assertRedirects(response, reverse('rooms:room_detail', kwargs={'pk': self.room.pk}))
+        self.assertFalse(Booking.objects.exists())
+
+    def test_room_waiting_for_cleaning_cannot_be_booked(self):
+        self.room.housekeeping = 'dirty'
+        self.room.save(update_fields=['housekeeping'])
+
+        response = self.post_booking()
+
         self.assertRedirects(response, reverse('rooms:room_detail', kwargs={'pk': self.room.pk}))
         self.assertFalse(Booking.objects.exists())
 
@@ -292,6 +346,7 @@ class BookingFlowTests(BookingTestMixin, TestCase):
         self.assertTrue(booking.payment_id.startswith('SANDBOX-GATEWAY-'))
         self.assertEqual(booking.payment_method, Booking.PAYMENT_METHOD_TEST_GATEWAY)
         self.assertEqual(booking.payment_amount, booking.total_price)
+        self.assertEqual(booking.status, Booking.STATUS_CONFIRMED)
 
     @override_settings(PAYMENT_GATEWAY='simulation', PAYMENT_SIMULATION_ENABLED=True)
     def test_apple_pay_sandbox_persists_each_payment_outcome(self):
@@ -319,6 +374,10 @@ class BookingFlowTests(BookingTestMixin, TestCase):
             self.assertEqual(booking.payment_method, Booking.PAYMENT_METHOD_APPLE_PAY)
             self.assertEqual(booking.payment_amount, booking.total_price)
             self.assertEqual(booking.is_paid, action == 'success')
+            self.assertEqual(
+                booking.status,
+                Booking.STATUS_CONFIRMED if action == 'success' else Booking.STATUS_PENDING,
+            )
             if action == 'cancel':
                 self.assertIsNone(booking.payment_id)
             else:
@@ -407,7 +466,26 @@ class BookingFlowTests(BookingTestMixin, TestCase):
         self.assertContains(response, 'Смоделировать ошибку')
         self.assertContains(response, 'Отменить')
 
-    def test_desktop_payment_page_shows_qr_instead_of_payment_controls(self):
+    @override_settings(DEBUG=True, PAYMENT_GATEWAY='simulation', PAYMENT_SIMULATION_ENABLED=True)
+    def test_local_desktop_payment_page_offers_payment_without_phone(self):
+        booking = self.make_booking()
+        session = self.client.session
+        session['booking_codes'] = [booking.code]
+        session.save()
+
+        response = self.client.get(
+            reverse('bookings:booking_payment', kwargs={'code': booking.code}),
+            HTTP_USER_AGENT='Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/131.0',
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'Проверьте оплату на этом компьютере')
+        self.assertContains(response, 'form="localDemoPaymentForm"')
+        self.assertContains(response, 'name="payment_method" value="test_gateway"')
+        self.assertNotContains(response, 'Продолжите оплату на телефоне')
+
+    @override_settings(DEBUG=False, PAYMENT_GATEWAY='simulation', PAYMENT_SIMULATION_ENABLED=True)
+    def test_non_debug_payment_page_keeps_mobile_qr_flow(self):
         booking = self.make_booking()
         session = self.client.session
         session['booking_codes'] = [booking.code]
@@ -420,12 +498,7 @@ class BookingFlowTests(BookingTestMixin, TestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, 'Продолжите оплату на телефоне')
-        self.assertContains(
-            response,
-            reverse('bookings:booking_payment_qr', kwargs={'code': booking.code}),
-        )
-        self.assertContains(response, '.desktop-qr-panel')
-        self.assertContains(response, '#card-sandbox-panel')
+        self.assertNotContains(response, 'localDemoPaymentForm')
 
     def test_qr_image_is_available_to_booking_owner(self):
         booking = self.make_booking()
@@ -505,6 +578,31 @@ class BookingFlowTests(BookingTestMixin, TestCase):
         booking.refresh_from_db()
         self.assertEqual(booking.payment_status, Booking.PAYMENT_UNPAID)
 
+    @override_settings(DEBUG=True, PAYMENT_GATEWAY='simulation', PAYMENT_SIMULATION_ENABLED=True)
+    def test_local_desktop_demo_marks_booking_paid_without_phone(self):
+        booking = self.make_booking()
+        session = self.client.session
+        session['booking_codes'] = [booking.code]
+        session.save()
+
+        response = self.client.post(
+            reverse('bookings:payment_process', kwargs={'code': booking.code}),
+            {
+                'action': 'success',
+                'payment_method': Booking.PAYMENT_METHOD_TEST_GATEWAY,
+            },
+            HTTP_USER_AGENT='Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/131.0',
+        )
+
+        booking.refresh_from_db()
+        self.assertRedirects(
+            response,
+            reverse('bookings:booking_success', kwargs={'code': booking.code}),
+        )
+        self.assertTrue(booking.is_paid)
+        self.assertEqual(booking.payment_status, Booking.PAYMENT_PAID)
+        self.assertEqual(booking.payment_method, Booking.PAYMENT_METHOD_TEST_GATEWAY)
+
     def test_payment_method_and_status_are_shown_on_booking_detail_and_success(self):
         booking = self.make_booking(
             payment_method=Booking.PAYMENT_METHOD_APPLE_PAY,
@@ -547,6 +645,20 @@ class BookingFlowTests(BookingTestMixin, TestCase):
 
         self.assertContains(response, 'Apple Pay')
         self.assertContains(response, 'Ошибка оплаты')
+        self.assertContains(response, 'Забронировать ещё')
+
+    def test_my_bookings_does_not_say_book_again_when_guest_has_no_bookings(self):
+        user = get_user_model().objects.create_user(
+            username='new-guest',
+            email='new-guest@example.com',
+            password='safe-test-password',
+        )
+        self.client.force_login(user)
+
+        response = self.client.get(reverse('bookings:my_bookings'))
+
+        self.assertContains(response, 'Выбрать номер на схеме отеля')
+        self.assertNotContains(response, 'Забронировать ещё')
 
     @override_settings(PAYMENT_GATEWAY='simulation', PAYMENT_SIMULATION_ENABLED=True)
     def test_failed_or_cancelled_payment_does_not_mark_booking_as_paid(self):

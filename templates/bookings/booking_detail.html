@@ -149,18 +149,23 @@
           <span class="text-muted">Итого с услугами:</span>
           <strong class="text-nowrap">{{ currency }}{{ booking.grand_total }}</strong>
         </div>
-        {% if not booking.is_paid and booking.status != 'cancelled' %}
+        {% if not booking.is_paid and booking.status != 'cancelled' and booking.payment_method != 'desk' %}
           <a href="{% url 'bookings:booking_payment' booking.code %}" class="btn btn-sm btn-copper w-100 mt-2">
             Оплатить онлайн ({{ currency }}{{ booking.grand_total }})
           </a>
         {% endif %}
-        {% if can_pay_desk %}
+        {% if not booking.is_paid and booking.status != 'cancelled' and booking.payment_method == 'desk' and not can_pay_desk %}
+          <p class="small text-muted mt-2 mb-0">Оплатите при заселении на стойке ресепшн.</p>
+        {% endif %}
+        {% if can_pay_desk and can_manage_bookings %}
           <form method="post" action="{% url 'bookings:booking_pay_desk' booking.code %}" class="mt-2">
             {% csrf_token %}
             <button type="submit" class="btn btn-sm btn-outline-secondary w-100">
               Оплатить через стойку ресепшн
             </button>
           </form>
+        {% elif can_pay_desk %}
+          <p class="small text-muted mt-2 mb-0">Оплата наличными принимается на стойке ресепшн.</p>
         {% endif %}
       </div>
 

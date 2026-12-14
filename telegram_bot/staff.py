@@ -61,7 +61,13 @@ def keyboard(booking):
 
 
 def notify_new_booking(booking):
-    conf.send_later(conf.staff_chat_id(), booking_card(booking, "Новая заявка на бронь"), keyboard(booking))
+    if booking.status == Booking.STATUS_CONFIRMED:
+        title = "Новая бронь — подтверждена"
+        actions = keyboard(booking)
+    else:
+        title = "Бронь ожидает онлайн-оплаты"
+        actions = None
+    conf.send_later(conf.staff_chat_id(), booking_card(booking, title), actions)
 
 
 def notify_status(booking, actor=''):

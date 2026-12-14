@@ -23,6 +23,7 @@ from .decorators import is_hotel_admin
 from .panel_forms import (
     AmenityForm, FloorForm, RoomForm, SeasonalRateForm, UserCreateForm, UserEditForm, apply_role,
 )
+from .models import StaffProfile
 from .reports import analytics
 from .views import ACTION_LABELS
 
@@ -33,16 +34,6 @@ def admin_required(view):
         if not request.user.is_authenticated:
             return redirect_to_login(request.get_full_path(), reverse('accounts:staff_login'))
         if not is_hotel_admin(request.user):
-            raise PermissionDenied
-        return view(request, *args, **kwargs)
-    return wrapped
-
-
-def superuser_required(view):
-    @admin_required
-    @wraps(view)
-    def wrapped(request, *args, **kwargs):
-        if not request.user.is_superuser:
             raise PermissionDenied
         return view(request, *args, **kwargs)
     return wrapped
@@ -219,23 +210,48 @@ def review_toggle(request, pk):
     return redirect('panel:reviews')
 
 
-# ------------------------------------------------------------------ пользователи (только суперпользователь)
-@superuser_required
+# ------------------------------------------------------------------ пользователи и персонал
+@admin_required
 def users(request):
+    items = User.objects.select_related('staff_profile').order_by('username')
+    if not request.user.is_superuser:
+        items = items.filter(
+            staff_profile__role__in=(
+                StaffProfile.ROLE_RECEPTIONIST,
+                StaffProfile.ROLE_HOUSEKEEPING,
+            )
+        )
     return render(request, 'panel/users.html', {
         'section': 'users',
-        'users': User.objects.select_related('staff_profile').order_by('username'),
+        'users': items,
     })
 
 
-@superuser_required
+@admin_required
 def user_edit(request, pk=None):
     instance = get_object_or_404(User, pk=pk) if pk else None
     if instance and instance.is_superuser:
         messages.warning(request, "Суперпользователей изменяют только в резервной админке Django.")
         return redirect('panel:users')
+    if (
+        instance
+        and not request.user.is_superuser
+        and not StaffProfile.objects.filter(
+            user=instance,
+            role__in=(StaffProfile.ROLE_RECEPTIONIST, StaffProfile.ROLE_HOUSEKEEPING),
+        ).exists()
+    ):
+        raise PermissionDenied
+
     form_class = UserEditForm if instance else UserCreateForm
     form = form_class(request.POST or None, instance=instance)
+    if not request.user.is_superuser:
+        form.fields['role'].choices = [
+            (role, label)
+            for role, label in StaffProfile.ROLE_CHOICES
+            if role in (StaffProfile.ROLE_RECEPTIONIST, StaffProfile.ROLE_HOUSEKEEPING)
+        ]
+        form.fields['role'].required = True
     if request.method == 'POST' and form.is_valid():
         user = form.save()
         apply_role(user, form.cleaned_data['role'])

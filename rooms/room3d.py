@@ -204,12 +204,26 @@ class SceneBuilder:
 
 # --------------------------------------------------------------------------- номер
 
-def build_room_glb(variant=0, capacity=2, name='room'):
-    """Собирает модель номера. variant меняет палитру и зеркалит планировку."""
+# Размеры и наполнение по типу номера (метры)
+ROOM_SPECS = {
+    'economy':  {'W': 3.2, 'D': 4.2, 'bed_w': 1.4, 'bed_x': 0.0, 'armchair': False, 'extra_bed': False, 'lounge': False},
+    'standard': {'W': 3.6, 'D': 4.6, 'bed_w': 1.6, 'bed_x': 0.0, 'armchair': False, 'extra_bed': False, 'lounge': False},
+    'deluxe':   {'W': 4.0, 'D': 5.0, 'bed_w': 1.8, 'bed_x': 0.0, 'armchair': True, 'extra_bed': False, 'lounge': False},
+    'family':   {'W': 5.0, 'D': 5.0, 'bed_w': 1.6, 'bed_x': -0.7, 'armchair': False, 'extra_bed': True, 'lounge': False},
+    'suite':    {'W': 6.0, 'D': 6.0, 'bed_w': 1.8, 'bed_x': -1.0, 'armchair': False, 'extra_bed': False, 'lounge': True},
+}
+
+
+def build_room_glb(variant=0, capacity=2, name='room', room_type='deluxe'):
+    """Собирает модель номера.
+
+    room_type задаёт размеры и мебель, variant меняет палитру и зеркалит планировку.
+    """
+    spec = ROOM_SPECS.get(room_type, ROOM_SPECS['deluxe'])
     pal = PALETTES[variant % len(PALETTES)]
     s = SceneBuilder(mirror=bool(variant % 2))
 
-    W, D, H, T = 4.0, 5.0, 2.7, 0.1   # ширина, глубина, высота, толщина стен
+    W, D, H, T = spec['W'], spec['D'], 2.7, 0.1   # ширина, глубина, высота, толщина стен
     half_w, half_d = W / 2, D / 2
 
     wall = s.material('wall', pal['wall'], roughness=0.95)
@@ -234,7 +248,8 @@ def build_room_glb(variant=0, capacity=2, name='room'):
     s.box(wall, (0, H / 2, -half_d - T / 2), (W + 2 * T, H, T))
     s.box(wall, (-half_w - T / 2, H / 2, 0), (T, H, D))
 
-    win_w, win_h, sill = 1.8, 1.5, 0.8
+    win_w = 1.8 if W < 5 else 2.4
+    win_h, sill = 1.5, 0.8
     win_z = -0.1
     x = half_w + T / 2
     s.box(wall, (x, sill / 2, 0), (T, sill, D))                                   # под окном
@@ -254,45 +269,53 @@ def build_room_glb(variant=0, capacity=2, name='room'):
     s.box(base, (0, 0.04, -half_d + 0.01), (W, 0.08, 0.02))
     s.box(base, (-half_w + 0.01, 0.04, 0), (0.02, 0.08, D))
 
-    # кровать у задней стены
-    twin = capacity >= 3
-    bed_w = 1.6 if not twin else 2.0
-    bed_l = 2.0
-    bed_z = -half_d + bed_l / 2 + 0.05
-    s.box(head, (0, 0.65, -half_d + 0.05), (bed_w + 0.6, 1.3, 0.1))                # мягкое изголовье
-    s.box(wood, (0, 0.17, bed_z), (bed_w, 0.3, bed_l))                            # каркас
-    s.box(linen, (0, 0.43, bed_z), (bed_w - 0.04, 0.22, bed_l - 0.04))            # матрас
-    s.box(blanket, (0, 0.56, bed_z + 0.25), (bed_w + 0.02, 0.05, bed_l - 0.5))     # покрывало
-    s.box(runner, (0, 0.59, bed_z + 0.65), (bed_w + 0.04, 0.03, 0.4))              # дорожка в ногах
-    pillow_n = 2 if not twin else 3
-    for i in range(pillow_n):
-        px = -bed_w / 2 + bed_w * (i + 0.5) / pillow_n
-        s.box(linen, (px, 0.63, -half_d + 0.35), (bed_w / pillow_n - 0.1, 0.16, 0.4))
+    def bed(bx, bed_w, pillows, with_nightstands):
+        bed_l = 2.0
+        bed_z = -half_d + bed_l / 2 + 0.05
+        s.box(head, (bx, 0.65, -half_d + 0.05), (bed_w + (0.6 if with_nightstands else 0.1), 1.3, 0.1))
+        s.box(wood, (bx, 0.17, bed_z), (bed_w, 0.3, bed_l))                       # каркас
+        s.box(linen, (bx, 0.43, bed_z), (bed_w - 0.04, 0.22, bed_l - 0.04))       # матрас
+        s.box(blanket, (bx, 0.56, bed_z + 0.25), (bed_w + 0.02, 0.05, bed_l - 0.5))
+        s.box(runner, (bx, 0.59, bed_z + 0.65), (bed_w + 0.04, 0.03, 0.4))         # дорожка в ногах
+        for i in range(pillows):
+            px = bx - bed_w / 2 + bed_w * (i + 0.5) / pillows
+            s.box(linen, (px, 0.63, -half_d + 0.35), (bed_w / pillows - 0.1, 0.16, 0.4))
+        if not with_nightstands:
+            return
+        for side in (-1, 1):                                                     # тумбочки и лампы
+            nx = bx + side * (bed_w / 2 + 0.38)
+            s.box(wood, (nx, 0.25, -half_d + 0.3), (0.5, 0.5, 0.45))
+            s.box(metal, (nx, 0.32, -half_d + 0.53), (0.18, 0.02, 0.01))
+            s.cylinder(metal, (nx, 0.5, -half_d + 0.3), 0.07, 0.07, 0.02)
+            s.cylinder(metal, (nx, 0.52, -half_d + 0.3), 0.012, 0.012, 0.3)
+            s.cylinder(shade, (nx, 0.78, -half_d + 0.3), 0.15, 0.11, 0.22)
 
-    # тумбочки и лампы
-    for side in (-1, 1):
-        nx = side * (bed_w / 2 + 0.38)
-        s.box(wood, (nx, 0.25, -half_d + 0.3), (0.5, 0.5, 0.45))
-        s.box(metal, (nx, 0.32, -half_d + 0.53), (0.18, 0.02, 0.01))               # ручка ящика
-        s.cylinder(metal, (nx, 0.5, -half_d + 0.3), 0.07, 0.07, 0.02)
-        s.cylinder(metal, (nx, 0.52, -half_d + 0.3), 0.012, 0.012, 0.3)
-        s.cylinder(shade, (nx, 0.78, -half_d + 0.3), 0.15, 0.11, 0.22)
+    # основная кровать у задней стены; в семейном — ещё одна узкая у окна
+    bed_w, bed_x = spec['bed_w'], spec['bed_x']
+    twin = capacity >= 3 and not spec['extra_bed']
+    if twin:
+        bed_w = max(bed_w, 2.0)
+    bed(bed_x, bed_w, 3 if twin else 2, True)
+    if spec['extra_bed']:
+        bed(half_w - 0.6, 0.9, 1, False)
 
     # ковёр в ногах
-    s.box(rug, (0, 0.006, bed_z + bed_l / 2 + 0.2), (bed_w + 0.8, 0.012, 1.4))
+    s.box(rug, (bed_x, 0.006, -half_d + 2.25), (bed_w + 0.8, 0.012, 1.4))
 
     # левая стена: тумба с телевизором и шкаф у входа
-    s.box(wood, (-half_w + 0.25, 0.3, 0.6), (0.45, 0.45, 1.6))
-    s.box(wood, (-half_w + 0.25, 0.04, 0.6), (0.4, 0.08, 1.5))
-    s.box(screen, (-half_w + 0.04, 1.3, 0.6), (0.04, 0.62, 1.1))
-    s.box(metal, (-half_w + 0.02, 1.3, 0.6), (0.02, 0.66, 1.14))
-    s.box(wood, (-half_w + 0.31, 1.1, 1.95), (0.6, 2.2, 1.0))                     # шкаф
+    tv_z = half_d - 1.9
+    s.box(wood, (-half_w + 0.25, 0.3, tv_z), (0.45, 0.45, 1.6))
+    s.box(wood, (-half_w + 0.25, 0.04, tv_z), (0.4, 0.08, 1.5))
+    s.box(screen, (-half_w + 0.04, 1.3, tv_z), (0.04, 0.62, 1.1))
+    s.box(metal, (-half_w + 0.02, 1.3, tv_z), (0.02, 0.66, 1.14))
+    wz = half_d - 0.55
+    s.box(wood, (-half_w + 0.31, 1.1, wz), (0.6, 2.2, 1.0))                       # шкаф
     for dz in (-0.04, 0.04):
-        s.box(metal, (-half_w + 0.62, 1.1, 1.95 + dz), (0.02, 0.3, 0.02))           # ручки
-    s.box(base, (-half_w + 0.615, 1.1, 1.95), (0.005, 2.18, 0.01))               # шов дверей
+        s.box(metal, (-half_w + 0.62, 1.1, wz + dz), (0.02, 0.3, 0.02))             # ручки
+    s.box(base, (-half_w + 0.615, 1.1, wz), (0.005, 2.18, 0.01))                 # шов дверей
 
     # правая стена: стол и стул ближе к входу
-    desk_z = 1.85
+    desk_z = half_d - 0.65
     s.box(wood, (half_w - 0.3, 0.74, desk_z), (0.55, 0.04, 1.1))                  # столешница
     for dz in (-0.5, 0.5):
         s.box(wood, (half_w - 0.3, 0.37, desk_z + dz), (0.5, 0.72, 0.04))
@@ -307,5 +330,31 @@ def build_room_glb(variant=0, capacity=2, name='room'):
     # картина над столом
     s.box(frame, (half_w - 0.02, 1.65, desk_z + 0.05), (0.03, 0.55, 0.75))
     s.box(runner, (half_w - 0.035, 1.65, desk_z + 0.05), (0.01, 0.47, 0.67))
+
+    if spec['armchair']:                                                         # кресло у окна
+        ax, az = half_w - 0.55, 0.55
+        s.box(chair, (ax, 0.22, az), (0.75, 0.4, 0.75))
+        s.box(chair, (ax + 0.3, 0.6, az), (0.15, 0.5, 0.75))
+        for dz in (-0.3, 0.3):
+            s.box(chair, (ax, 0.52, az + dz), (0.75, 0.2, 0.15))
+        s.box(blanket, (ax - 0.05, 0.45, az), (0.55, 0.06, 0.5))
+
+    if spec['lounge']:                                                           # гостиная зона люкса
+        # Диван обращён к телевизору, справа остаётся проход к столу.
+        sofa_x, lounge_z = 0.58, 1.36
+        s.box(rug, (0, 0.006, lounge_z), (2.5, 0.012, 2.5))
+        s.box(chair, (sofa_x, 0.21, lounge_z), (0.85, 0.4, 2.1))
+        s.box(chair, (sofa_x + 0.35, 0.63, lounge_z), (0.15, 0.44, 2.1))
+        for side in (-1, 1):
+            s.box(chair, (sofa_x - 0.075, 0.535, lounge_z + side * 0.975), (0.7, 0.25, 0.15))
+            s.box(blanket, (sofa_x - 0.075, 0.45, lounge_z + side * 0.45), (0.69, 0.08, 0.88))
+        table_x = -0.6
+        s.box(wood, (table_x, 0.38, lounge_z), (0.6, 0.04, 1.1))
+        for dx in (-0.25, 0.25):
+            for dz in (-0.5, 0.5):
+                s.box(metal, (table_x + dx, 0.18, lounge_z + dz), (0.03, 0.36, 0.03))
+        s.cylinder(wood, (table_x, 0.48, lounge_z - 0.3), 0.1, 0.06, 0.16)
+        s.cylinder(rug, (-half_w + 0.35, 0.2, -0.6), 0.2, 0.16, 0.4)              # кадка
+        s.cylinder(s.material('plant', '#5f7a52', roughness=0.9), (-half_w + 0.35, 0.75, -0.6), 0.05, 0.3, 0.7)
 
     return s.to_glb(name=name)

@@ -23,18 +23,32 @@
         {% elif booking.status == 'cancelled' %}
           <div class="alert alert-warning" role="status">Отменённую бронь оплатить нельзя.</div>
         {% elif payment_simulation_enabled %}
-          <p class="small text-muted">Учебный режим: деньги не списываются, реального платёжного шлюза нет.</p>
+          <p class="small text-muted">Все сценарии учебные: реальные средства не списываются, реального платёжного шлюза нет.</p>
           <form method="post" action="{% url 'bookings:payment_process' booking.code %}" id="sandboxPaymentForm">
             <input type="hidden" name="sms_phone" id="smsPhoneHiddenInput" value="">
             <input type="hidden" name="sms_code" id="smsCodeHiddenInput" value="">
             {% csrf_token %}
 
-            <section class="desktop-qr-panel mb-4" aria-labelledby="desktop-qr-title">
-              <h3 id="desktop-qr-title" class="h5">Продолжите оплату на телефоне</h3>
-              <p>Наведите камеру iPhone на QR-код, чтобы открыть экран оплаты.</p>
-              <img src="{{ payment_qr_url }}" alt="QR код для открытия учебной оплаты брони на телефоне" width="220" height="220">
-              <p class="small text-muted">После оплаты на телефоне эта страница автоматически откроет вашу бронь.</p>
-            </section>
+            {% if local_payment_demo_enabled %}
+              <section class="desktop-local-demo-panel mb-4" aria-labelledby="desktop-local-demo-title">
+                <h3 id="desktop-local-demo-title" class="h5">Проверьте оплату на этом компьютере</h3>
+                <p class="small text-muted mb-0">Телефон не нужен. Это локальная симуляция без списания денег.</p>
+                <button
+                  type="submit"
+                  form="localDemoPaymentForm"
+                  class="btn btn-copper w-100"
+                  id="local-demo-payment-submit">
+                  Смоделировать успешную оплату · {{ currency }}{{ booking.grand_total }}
+                </button>
+              </section>
+            {% else %}
+              <section class="desktop-qr-panel mb-4" aria-labelledby="desktop-qr-title">
+                <h3 id="desktop-qr-title" class="h5">Продолжите оплату на телефоне</h3>
+                <p>Наведите камеру iPhone на QR-код, чтобы открыть экран оплаты.</p>
+                <img src="{{ payment_qr_url }}" alt="QR код для открытия учебной оплаты брони на телефоне" width="220" height="220">
+                <p class="small text-muted">После оплаты на телефоне эта страница автоматически откроет вашу бронь.</p>
+              </section>
+            {% endif %}
 
             <fieldset class="payment-methods mb-4">
               <legend class="h5">Способ оплаты</legend>
@@ -42,31 +56,31 @@
               <div class="form-check mb-2">
                 <input class="form-check-input" type="radio" name="payment_method" id="payment-click"
                        value="click" {% if selected_payment_method == 'click' or not selected_payment_method %}checked{% endif %}>
-                <label class="form-check-label" for="payment-click">Click</label>
+                <label class="form-check-label" for="payment-click">Click (демо)</label>
               </div>
 
               <div class="form-check mb-2">
                 <input class="form-check-input" type="radio" name="payment_method" id="payment-payme"
                        value="payme" {% if selected_payment_method == 'payme' %}checked{% endif %}>
-                <label class="form-check-label" for="payment-payme">Payme</label>
+                <label class="form-check-label" for="payment-payme">Payme (демо)</label>
               </div>
 
               <div class="form-check mb-2">
                 <input class="form-check-input" type="radio" name="payment_method" id="payment-uzum"
                        value="uzum" {% if selected_payment_method == 'uzum' %}checked{% endif %}>
-                <label class="form-check-label" for="payment-uzum">Uzum Bank</label>
+                <label class="form-check-label" for="payment-uzum">Uzum Bank (демо)</label>
               </div>
 
               <div class="form-check mb-2">
                 <input class="form-check-input" type="radio" name="payment_method" id="payment-card"
                        value="card" {% if selected_payment_method == 'card' or selected_payment_method == 'test_gateway' %}checked{% endif %}>
-                <label class="form-check-label" for="payment-card">Банковская карта</label>
+                <label class="form-check-label" for="payment-card">Банковская карта (тест)</label>
               </div>
 
               <div class="form-check mb-2">
                 <input class="form-check-input" type="radio" name="payment_method" id="payment-apple-pay"
                        value="apple_pay" {% if selected_payment_method == 'apple_pay' %}checked{% endif %}>
-                <label class="form-check-label" for="payment-apple-pay">Apple Pay</label>
+                <label class="form-check-label" for="payment-apple-pay">Apple Pay (sandbox)</label>
               </div>
             </fieldset>
 
@@ -76,44 +90,75 @@
               </button>
             </div>
 
-            <div id="apple-pay-panel" class="d-none">
+            <div id="apple-pay-sandbox-panel" class="d-none">
               <button type="button" class="btn btn-dark w-100 py-2" id="open-apple-pay-sheet">
-                 Pay · {{ currency }}{{ booking.grand_total }}
+                Открыть демо Apple Pay · {{ currency }}{{ booking.grand_total }}
               </button>
             </div>
 
-            <!-- Шторка Apple Pay с симуляцией двойного нажатия боковой кнопки и Face ID -->
-            <div class="ap-sheet-overlay" id="apSheetOverlay" hidden>
-              <div class="ap-sheet-backdrop" id="apSheetBackdrop"></div>
-              <div class="ap-sheet" role="dialog" aria-modal="true" aria-labelledby="apSheetTitle">
-                <div class="ap-side-hint" id="apSideHint">
-                  <span>Нажмите дважды боковую кнопку</span>
-                  <div class="ap-side-pill"></div>
+            <div class="iphone-sandbox" id="iphone-sandbox" hidden>
+              <div class="iphone-sandbox__backdrop" id="iphone-sandbox-backdrop"></div>
+              <section class="iphone-sandbox__sheet" role="dialog" aria-modal="true" aria-labelledby="iphone-sandbox-title">
+                <div class="iphone-sandbox__desktop-art" aria-hidden="true">
+                  <div class="iphone-sandbox__rings">
+                    <span></span><span></span><span></span><span></span><b> Pay</b>
+                  </div>
+                  <span class="iphone-sandbox__desktop-label">SANDBOX</span>
                 </div>
-                <div class="ap-sheet__top">
-                  <strong id="apSheetTitle"> Pay</strong>
-                  <button type="button" class="ap-sheet__close" id="apSheetClose" aria-label="Закрыть">×</button>
+                <div class="iphone-sandbox__content">
+                  <div class="iphone-sandbox__handle"></div>
+                  <header class="iphone-sandbox__header">
+                    <div class="iphone-sandbox__brand">
+                      <span class="iphone-sandbox__pay-mark"> Pay</span>
+                      <div>
+                        <p class="iphone-sandbox__eyebrow">AURELIO HOTEL</p>
+                        <h2 id="iphone-sandbox-title">Оплата бронирования <span>Sandbox</span></h2>
+                      </div>
+                    </div>
+                    <button type="button" class="iphone-sandbox__close" id="iphone-sandbox-close" aria-label="Закрыть">×</button>
+                  </header>
+
+                  <div id="iphone-review-step">
+                    <p class="iphone-sandbox__booking">Бронь {{ booking.code }} · {{ booking.room.title }}</p>
+                    <label class="iphone-sandbox__method-label" for="iphone-payment-method">Способ оплаты</label>
+                    <select class="iphone-sandbox__method" id="iphone-payment-method">
+                      <option>Apple Pay (sandbox)</option>
+                    </select>
+                    <div class="iphone-sandbox__cards" aria-label="Тестовые карты">
+                      <button type="button" class="iphone-sandbox__card is-selected" data-card-digits="6479">
+                        <span>TEST CARD</span><strong>•••• 6479</strong><small>Без списания</small>
+                      </button>
+                      <button type="button" class="iphone-sandbox__card" data-card-digits="2184">
+                        <span>TEST CARD</span><strong>•••• 2184</strong><small>Без списания</small>
+                      </button>
+                    </div>
+                    <p class="iphone-sandbox__card-hint">Выберите тестовую карту. Данные банковской карты не отправляются.</p>
+                    <dl class="iphone-sandbox__summary">
+                      <div><dt>Итого</dt><dd>{{ currency }}{{ booking.grand_total }}</dd></div>
+                    </dl>
+                    <p class="iphone-sandbox__notice">Реальные средства не списываются. Это демонстрация учебного сценария.</p>
+                    <button type="button" class="iphone-sandbox__primary w-100" id="iphone-review-pay">
+                      Заплатить {{ currency }}{{ booking.grand_total }}
+                    </button>
+                  </div>
+
+                  <div id="iphone-confirm-step" hidden>
+                    <p class="iphone-sandbox__confirm-copy">Обработка платежа в sandbox</p>
+                    <div class="iphone-sandbox__processing" aria-hidden="true"><span></span></div>
+                    <p class="iphone-sandbox__notice">Выберите результат теста. Настоящая оплата не выполняется.</p>
+                    <div class="iphone-sandbox__outcomes" id="iphone-outcomes">
+                      <button type="submit" class="iphone-sandbox__primary w-100 mb-2" name="action" value="success">
+                        Смоделировать успешную оплату
+                      </button>
+                      <button type="submit" class="iphone-sandbox__secondary w-100 mb-2" name="action" value="fail">
+                        Смоделировать ошибку
+                      </button>
+                      <button type="submit" class="iphone-sandbox__secondary w-100" name="action" value="cancel">
+                        Отменить
+                      </button>
+                    </div>
+                  </div>
                 </div>
-                <div class="ap-sheet__row">
-                  <span>Отель</span>
-                  <strong>Aurelio Hotel</strong>
-                </div>
-                <div class="ap-sheet__row">
-                  <span>Бронь</span>
-                  <strong>{{ booking.code }}</strong>
-                </div>
-                <div class="ap-sheet__row ap-sheet__row--total">
-                  <span>Итого</span>
-                  <strong>{{ currency }}{{ booking.grand_total }}</strong>
-                </div>
-                <div class="ap-faceid-box" id="apFaceIdBox">
-                  <div class="ap-faceid-icon" id="apFaceIdIcon">☺</div>
-                  <div class="ap-faceid-text" id="apFaceIdText">Подтвердите через Face ID</div>
-                </div>
-                <button type="button" class="btn btn-light w-100 mt-3 fw-semibold" id="apSimulateBiometric">
-                  Подтвердить Face ID / Боковой кнопкой
-                </button>
-                <input type="hidden" id="hiddenActionInput" value="">
               </div>
             </div>
 
@@ -195,6 +240,17 @@
               </div>
             </div>
           </form>
+          {% if local_payment_demo_enabled %}
+            <form
+              id="localDemoPaymentForm"
+              method="post"
+              action="{% url 'bookings:payment_process' booking.code %}"
+              class="d-none">
+              {% csrf_token %}
+              <input type="hidden" name="action" value="success">
+              <input type="hidden" name="payment_method" value="test_gateway">
+            </form>
+          {% endif %}
         {% else %}
           <p class="small text-muted">Оплата временно недоступна. Бронь пока не оплачена.</p>
         {% endif %}
@@ -208,7 +264,7 @@
 
 {% block extra_style %}
   .iphone-sandbox{ display:none; }
-  .desktop-qr-panel{ display:none; }
+  .desktop-qr-panel,.desktop-local-demo-panel{ display:none; }
   .iphone-sandbox.is-open{
     position:fixed; inset:0; z-index:2000; display:flex; align-items:flex-end;
     justify-content:center; padding-top:24px;
@@ -295,11 +351,11 @@
   body.iphone-sandbox-open{ overflow:hidden; }
   @keyframes iphone-sandbox-spin{ to{ transform:rotate(360deg); } }
   @media (min-width:768px){
-    .desktop-qr-panel{
+    .desktop-qr-panel,.desktop-local-demo-panel{
       display:flex; flex-direction:column; align-items:center; gap:12px;
       padding:24px; text-align:center; border-radius:16px; background:#f6f6f4;
     }
-    .desktop-qr-panel h3,.desktop-qr-panel p{ max-width:480px; text-wrap:balance; }
+    .desktop-qr-panel h3,.desktop-qr-panel p,.desktop-local-demo-panel h3,.desktop-local-demo-panel p{ max-width:480px; text-wrap:balance; }
     .desktop-qr-panel img{ display:block; padding:12px; border-radius:12px; background:#fff; }
     .payment-methods,#card-sandbox-panel,#apple-pay-sandbox-panel{ display:none !important; }
     #direct-pay-panel{ display:none !important; }
@@ -424,18 +480,17 @@
 
     var methodInputs = form.querySelectorAll('input[name="payment_method"]');
     var directPanel = document.getElementById('direct-pay-panel');
-    var applePanel = document.getElementById('apple-pay-panel');
+    var applePanel = document.getElementById('apple-pay-sandbox-panel');
     var appleRadio = document.getElementById('payment-apple-pay');
 
-    var overlay = document.getElementById('apSheetOverlay');
+    var overlay = document.getElementById('iphone-sandbox');
     var openBtn = document.getElementById('open-apple-pay-sheet');
-    var closeBtn = document.getElementById('apSheetClose');
-    var backdrop = document.getElementById('apSheetBackdrop');
-    var bioBtn = document.getElementById('apSimulateBiometric');
-    var faceIcon = document.getElementById('apFaceIdIcon');
-    var faceText = document.getElementById('apFaceIdText');
-    var sideHint = document.getElementById('apSideHint');
-    var hiddenAction = document.getElementById('hiddenActionInput');
+    var closeBtn = document.getElementById('iphone-sandbox-close');
+    var backdrop = document.getElementById('iphone-sandbox-backdrop');
+    var reviewStep = document.getElementById('iphone-review-step');
+    var confirmStep = document.getElementById('iphone-confirm-step');
+    var reviewPayBtn = document.getElementById('iphone-review-pay');
+    var cardButtons = form.querySelectorAll('.iphone-sandbox__card');
 
     var openMethodBtn = document.getElementById('open-method-sandbox');
     var amountLabel = "{{ currency }}{{ booking.grand_total }}";
@@ -469,39 +524,46 @@
     function openSheet() {
       if (!overlay) return;
       overlay.hidden = false;
-      faceIcon.textContent = '☺';
-      faceIcon.classList.remove('is-ok');
-      faceText.textContent = 'Нажмите дважды боковую кнопку или подтвердите Face ID';
-      if (sideHint) sideHint.classList.add('is-pulse');
-      bioBtn.disabled = false;
+      overlay.classList.add('is-open');
+      document.body.classList.add('iphone-sandbox-open');
+      if (window.matchMedia) {
+        overlay.classList.toggle('is-mobile', window.matchMedia('(max-width: 767px)').matches);
+      }
+      if (reviewStep) reviewStep.hidden = false;
+      if (confirmStep) confirmStep.hidden = true;
+      if (appleRadio) appleRadio.checked = true;
+      syncPanels();
+      if (closeBtn) closeBtn.focus();
     }
 
     function closeSheet() {
       if (!overlay) return;
       overlay.hidden = true;
-      if (sideHint) sideHint.classList.remove('is-pulse');
-    }
-
-    function runFaceIdAndSubmit() {
-      bioBtn.disabled = true;
-      if (sideHint) sideHint.classList.remove('is-pulse');
-      faceText.textContent = 'Сканирование Face ID…';
-      window.setTimeout(function () {
-        faceIcon.textContent = '✓';
-        faceIcon.classList.add('is-ok');
-        faceText.textContent = 'Оплачено';
-        hiddenAction.name = 'action';
-        hiddenAction.value = 'success';
-        window.setTimeout(function () {
-          form.submit();
-        }, 450);
-      }, 650);
+      overlay.classList.remove('is-open', 'is-mobile');
+      document.body.classList.remove('iphone-sandbox-open');
+      if (openBtn) openBtn.focus();
     }
 
     if (openBtn) openBtn.addEventListener('click', openSheet);
     if (closeBtn) closeBtn.addEventListener('click', closeSheet);
     if (backdrop) backdrop.addEventListener('click', closeSheet);
-    if (bioBtn) bioBtn.addEventListener('click', runFaceIdAndSubmit);
+    if (reviewPayBtn) {
+      reviewPayBtn.addEventListener('click', function () {
+        if (reviewStep) reviewStep.hidden = true;
+        if (confirmStep) confirmStep.hidden = false;
+      });
+    }
+    cardButtons.forEach(function (button) {
+      button.addEventListener('click', function () {
+        cardButtons.forEach(function (card) { card.classList.remove('is-selected'); });
+        button.classList.add('is-selected');
+      });
+    });
+    document.addEventListener('keydown', function (event) {
+      if (event.key === 'Escape' && overlay && overlay.classList.contains('is-open')) {
+        closeSheet();
+      }
+    });
 
     // Логика санбоксов для Click, Payme, Uzum Bank и банковских карт
     var gwOverlay = document.getElementById('gwSandboxOverlay');
@@ -815,39 +877,4 @@
     {% endif %}
   })();
 </script>
-<style>
-  .ap-sheet-overlay[hidden] { display: none !important; }
-  .ap-sheet-overlay { position: fixed; inset: 0; z-index: 1060; display: flex; align-items: flex-end; justify-content: center; }
-  .ap-sheet-backdrop { position: absolute; inset: 0; background: rgba(0,0,0,.6); }
-  .ap-sheet { position: relative; width: 100%; max-width: 440px; background: #161618; color: #fff; border-radius: 22px 22px 0 0; padding: 20px 20px calc(24px + env(safe-area-inset-bottom)); z-index: 1; }
-  .ap-sheet__top { display: flex; justify-content: space-between; align-items: center; font-size: 1.25rem; margin-bottom: 14px; }
-  .ap-sheet__close { background: #2c2c2e; border: 0; color: #fff; width: 32px; height: 32px; border-radius: 50%; font-size: 1.2rem; line-height: 1; }
-  .ap-sheet__row { display: flex; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid #2c2c2e; font-size: .95rem; color: #aeaeb2; }
-  .ap-sheet__row strong { color: #fff; }
-  .ap-sheet__row--total { font-size: 1.1rem; border-bottom: 0; margin-top: 4px; }
-  .ap-faceid-box { margin-top: 16px; text-align: center; padding: 14px; background: #222225; border-radius: 14px; }
-  .ap-faceid-icon { width: 48px; height: 48px; margin: 0 auto 8px; border-radius: 12px; border: 2px solid #0a84ff; color: #0a84ff; display: grid; place-items: center; font-size: 1.5rem; transition: all .25s; }
-  .ap-faceid-icon.is-ok { border-color: #30d158; color: #30d158; }
-  .ap-faceid-text { font-size: .9rem; color: #e5e5ea; }
-  .ap-side-hint { position: fixed; top: 24%; right: 6px; display: flex; align-items: center; gap: 8px; background: rgba(28,28,30,.92); color: #fff; padding: 6px 10px; border-radius: 999px; font-size: .75rem; border: 1px solid #48484a; }
-  .ap-side-pill { width: 6px; height: 34px; border-radius: 4px; background: #0a84ff; animation: apPulse 1s infinite; }
-  @keyframes apPulse { 0%,100% { opacity: 1; transform: scaleY(1); } 50% { opacity: .35; transform: scaleY(.85); } }
-
-  @media (min-width: 768px) {
-    .ap-sheet-overlay, #applePaySheet, [id*="applePay"], [class*="ap-sheet"] { display: none !important; }
-  }
-
-  @media (min-width: 768px) {
-    .ap-sheet-overlay, #applePaySheet, [id*="applePay"], [class*="ap-sheet"],
-    button[id*="applePay"], button[class*="apple-pay"], a[class*="apple-pay"] {
-      display: none !important;
-    }
-  }
-
-  @media (min-width: 768px) {
-    #apple-pay-panel, #open-apple-pay-sheet, #apSheetOverlay, .ap-sheet-overlay {
-      display: none !important;
-    }
-  }
-</style>
 {% endblock %}
